@@ -32,7 +32,7 @@ RUN uv pip install "azure-identity>=1.25.3" "google-auth>=2.35"
 # OPENAI_BACKEND=agents-sdk the adapter runs the Agents SDK in-process, so a
 # missing `agents` module is a ModuleNotFoundError inside the tool call —
 # the face starts healthy and fails only when asked to answer.
-RUN uv pip install "openai-agents>=0.18.3,<1"
+RUN uv pip install "openai-agents>=0.26.2,<1"
 
 COPY src ./src
 COPY config ./config
