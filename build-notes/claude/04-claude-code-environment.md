@@ -76,6 +76,33 @@ configuration. Rules the whole team should get belong in the checked-in
 `.claude/settings.json`. See note 07 for what allow rules can and cannot
 settle — notably that they do not pre-approve writes to `.claude/` itself.
 
+### Gitignored files and the `@` picker
+
+*2026-11-30.* **Observed:** gitignored files (leaf `.env`s, `.scratch/`,
+tool output) never showed up in the `@` file picker, so they looked
+unreferenceable. **Vendor-documented:** this comes from the `respectGitignore`
+setting, which defaults to `true` and only controls what the picker
+*suggests*. Typing the full path (`@path/to/.env`) still attaches the file, and
+asking the model to read it works too, because the Read tool ignores
+`.gitignore`.
+
+Fix applied, at user scope so it covers every project:
+
+```json
+// ~/.claude/settings.json
+{ "respectGitignore": false }
+```
+
+Restart the session for it to take effect. Two trade-offs:
+
+- **Noise.** Everything `.gitignore` was hiding now competes in the picker.
+- **Secrets are one keystroke closer.** A `.env` attached by mistake goes
+  into the conversation context, and with telemetry on it may go further
+  (note 16, failure 4). This is the same exposure note 09 guards against, so
+  if the picker change feels too loose, keep the default and type explicit
+  paths instead. To widen the picker for just one repo, put the setting in
+  that repo's `.claude/settings.local.json` instead of the user file.
+
 ## Where a standing requirement lives — four homes and a floor
 
 The sections above are an inventory. The question that actually comes up mid-
