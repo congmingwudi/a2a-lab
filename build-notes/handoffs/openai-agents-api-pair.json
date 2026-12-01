@@ -3,12 +3,12 @@
   "title": "OpenAI Agents API and Agentforce pair with observability",
   "proposer": "codex",
   "critic": "claude",
-  "implementer": null,
-  "station": "settle",
-  "holder": "operator",
+  "implementer": "codex",
+  "station": "implement",
+  "holder": "codex",
   "round": 0,
   "verdict": "request-changes",
-  "adr": null,
+  "adr": "D123",
   "files": {
     "plan": "build-notes/codex/openai-agents-api-pair-plan.md",
     "notes": {},
@@ -30,6 +30,13 @@
       "verdict": "request-changes",
       "file": "build-notes/claude/reviews/openai-agents-api-pair.md",
       "round": 0
+    },
+    {
+      "ts": "2026-12-01T22:23:48+00:00",
+      "agent": "operator",
+      "action": "settle",
+      "adr": "D123",
+      "implementer": "codex"
     }
   ]
 }

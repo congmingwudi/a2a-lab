@@ -5560,3 +5560,84 @@ changes. Hosted acceptance must exercise deletion/quarantine, a context tail bey
 and Explain on memory, guardrail/evaluation, and unregistered spans.
 
 **Status.** DECIDED 2026-11-14. Handoff batch: `ws34-b1`.
+
+## 2026-12-01 — D123: OpenAI Agents API ↔ Agentforce pair, on the upgraded SDK, harvested into the existing obs tables
+
+**Context.** The lab's OpenAI platform is application-hosted: the `agents-sdk` backend builds an
+`Agent` and calls `Runner.run` (D24), on the faces and the `openai-agentcore` runtime (D26). Claude
+has both shapes, an SDK backend and Managed Agents. OpenAI's Agents API now provides the managed
+counterpart: saved agents, provider-run sessions and turns, function calls surfaced as
+`required_actions` for the application to execute, and an OTLP trace export per session. Codex
+proposed a two-direction pair plus a harvester
+(`build-notes/codex/openai-agents-api-pair-plan.md`). Claude's critique
+(`build-notes/claude/reviews/openai-agents-api-pair.md`) returned REQUEST CHANGES on two blockers.
+The first was that the locked `openai` 2.46 had no `beta.agents` namespace (F1). That blocker was
+removed the same day by the dependency upgrade in `0186703`: `openai-agents` 0.26.2 and `openai`
+3.61, which moved `starlette` 0.52 → 1.10. Faces, bridge, console and `openai-agentcore` were
+rebuilt and both existing OpenAI experiments re-passed hosted. The insight
+`sdk-vs-managed-agent-ownership` (`config/insights.yaml`, `status: hypothesis`) frames the
+comparison this pair will test.
+
+**Decision.** Settle handoff batch `openai-agents-api-pair` as **WS35**, with Codex as implementer
+and Claude Code as cross-reviewer. The plan stands, amended by these rulings, which follow the
+critique's finding numbers:
+
+1. **SDK (F1).** Use the `openai` SDK's `client.beta.agents` namespace at the version in
+   `uv.lock`; do not hand-roll REST. The existing `agents-sdk` backend stays on its current code
+   path; the upgrade changed only its library version. Any later change to that backend remains
+   Codex's under D24.
+2. **Storage (F5).** No new tables. Provider spans become `obs_events` rows
+   (`event_type = "otel.*"`), using the OTLP parser shared with the Salesforce OTel source (D122
+   item 4). Session, turn and call IDs ride in `raw_json`, and the lab join rides
+   `obs_sessions.lab_session_id`. A new table needs a named query `obs_events` cannot answer,
+   raised at review.
+3. **Session lifecycle (F2, F3).**
+   - Every `agent.session.input.message` (and session create, if it accepts one) carries an
+     `Idempotency-Key` that is persisted before the send.
+   - Cancellation is `agent.session.input.cancel`, confirmed by a session readback, never by
+     disconnecting.
+   - The bridge path retrieves and polls the session rather than streaming.
+   - Tool results are capped below the 4 MiB limit, with an explicit truncation marker.
+   - Each session mapping records the saved agent's config hash at creation; a session is not
+     reused across a hash change.
+4. **Target (F4).** A new protocol `openai-agents-api` and its own registry branch. The target is
+   exempt from the `modes.hosted` remap, like the `*-agentcore` targets (D55/D68). Its deadline
+   comes from target `options.timeout`, sized against the Agentforce action budget (~85–90 s,
+   `plan/03-results.md`), not the 45 s client default.
+5. **Identity (F6).** A dedicated `OPENAI_AGENTS_API_KEY` in Secrets Manager (D39), separate from
+   the shipped pair's `OPENAI_API_KEY`, plus a read-only harvest key. The forward
+   `ask_agentforce` call reuses the `a2a_lab_openai` ECA (D37). Update its `used_by` entry in
+   `scripts/identity_preflight.py`, and the "who authenticates as what" insight and diagram, in
+   the same change.
+6. **Reverse twin (F7).** `A2ALab_Research_Assistant_OpenAI_API` is read-only: no Case action and
+   no Case-creation routing text. `default_agent_user` uses the `{{env:…}}` placeholder that
+   `scripts/publish_agent.py` renders. The org-derived literal in the five existing bundles is a
+   separate follow-up item, not part of this batch.
+7. **Model (F8).** Pin the managed agent to the SDK pair's model (gpt-5-mini) if the Agents API
+   accepts it. If it does not, the Details pane and the insight name the model difference as a
+   second variable.
+8. **Harvest coverage (F9–F12).**
+   - `HarvestResult.status` keeps its four values. Per-signal coverage (history / usage / traces
+     → complete, pending, partial, forbidden, unknown) is a new optional field.
+   - The source key `openai-agents-api` registers at every entry point listed in F10.
+   - The existing "no trace read API" copy is rescoped to the SDK path (F11), including the
+     diagram's draw.io twin (D114).
+   - A 404 on a known session is recorded as `deleted`, and its stored rows are kept.
+
+**Consequences.**
+- Both existing OpenAI experiments and their targets are untouched; the new pair is additive.
+- The Claude and Strands AgentCore images and the Heroku LangGraph app build from the same
+  `uv.lock`, so they pick up `starlette` 1.x on their next rebuild. Each needs its `matrix.py`
+  smoke at that deploy.
+- ADK on Agent Engine installs from its own list in `deploy/adk/deploy_adk.py`, so the lock does
+  not reach it.
+- Prerequisites are probed in batch 1, before any build: project access and the model, the
+  trace-export entitlement, how long a pending required action lives, and whether the dashboard
+  deep links resolve.
+- If cold or warm reverse runs cannot meet the action budget, `agentforce-to-openai-agents-api`
+  stays `blocked`; an async design is a separate decision.
+- The insight stays `hypothesis` until both directions have measured runs.
+- Deploying adds rows to `plan/09-deployment-map.md`. Finishing the build adds WS35 item lines
+  to `plan/07-workstreams.md`.
+
+**Status.** DECIDED 2026-12-01. Handoff batch: `openai-agents-api-pair`.
