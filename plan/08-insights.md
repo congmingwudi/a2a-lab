@@ -429,6 +429,18 @@ flowchart LR
 
 **Advisor take:** A "same code, hosted or local" switch is only honest within one protocol. The moment your hosted twin speaks a different wire protocol than its local original — a container runtime with an IAM data plane instead of an HTTP face — an environment flag can no longer be the thing that reaches it, because you would be changing the contract, not the address. Make the target that must hit the special runtime name it explicitly, and keep the mode switch for like-for-like address swaps. And audit every consumer of a remap you remove: the drift here outlived the fix by two months because it leaned on scenario prose nobody re-read.
 
+### SDK-hosted and provider-managed agents differ in who operates the agent loop
+
+*Status: hypothesis · refs: D24, D26, D27, plan/05-observability.md, build-notes/codex/openai-agents-api-pair-plan.md*
+
+**What the lab showed:** The lab's OpenAI implementation constructs an Agent and calls Runner.run through the OpenAI Agents SDK. Its Claude SDK backend similarly runs an application-hosted agent harness. Claude Managed Agents provides the managed counterpart. The proposed OpenAI Agents API experiments add a saved OpenAI agent and managed sessions, completing the planned comparison across both vendors (D24, D26).
+
+The architectural pairing is OpenAI Agents SDK with Claude Agent SDK, and OpenAI Agents API with Claude Managed Agents. These are comparable operating models, not claims of identical features. The OpenAI Agents API pair and its session/trace harvester are planned, not deployed or measured; see build-notes/codex/openai-agents-api-pair-plan.md.
+
+**Advisor take:** Ask who operates the agent loop, persists conversation state, and handles recovery. With an application-hosted SDK, your team operates the process using the framework's capabilities. With a managed agent service, the provider operates the harness and sessions, while your application still owns business authorization and integration behavior. Tool execution is a separate decision: a managed OpenAI agent can request an Agentforce function that the lab executes on its own host.
+
+Compare deadline handling, session recovery, tool permissions, and retrievable execution evidence before choosing. A managed session does not remove a synchronous caller's timeout. The planned lab pair will test these boundaries; it does not yet establish an operational advantage for either approach.
+
 ### A container agent-runtime is framework-agnostic — the SDK inside is the variable, the host is the constant
 
 *Status: observed · refs: D66, D24, D26*
