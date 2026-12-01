@@ -44,8 +44,8 @@
     "svg_sha256": "3ffc296c7152bfefb9174aa05ed1c36a22383c43aeb1f95ea8d26c28cc1eb05f"
   },
   "customer-memory-continuity": {
-    "mermaid_sha256": "986277c592dab4c3a57c7f811ff5ad084837e22b08f73bfc062257731699e3bc",
-    "svg_sha256": "abda976f26ceebdc202b6edd57dd7bc0b26c4228a8d1dbf7b603bdd4f9486b46"
+    "mermaid_sha256": "f8847854babb6040456cd415df5cfdc70ff176576f72e55e153e268fa5c868ae",
+    "svg_sha256": "69af2b7db281bf1cb2790c147257c9075525d92bf9ac79b48bb1b1f6e7f88cf6"
   },
   "delegation-guard": {
     "mermaid_sha256": "cbbcde529a48f5e6e8d8aa134b3de5ac22a07a3f6567bb9df254b5519ece5471",
