@@ -1,7 +1,7 @@
 # openai-agents-api-pair — implementer notes (WS35/D123)
 
-Status: live pair deployed; observability harvest key and final handoff review
-remain. Handoff remains at `implement` until final review gates complete.
+Status: live pair and hosted observability deployed; Claude cross-review remains.
+The handoff is at `review` after commit `cb08cc5`.
 
 ## Baseline and environment
 
@@ -20,9 +20,9 @@ remain. Handoff remains at `implement` until final review gates complete.
 - Full proxy-free `pytest -q` outside the socket-restricted sandbox passed:
   **971 passed, 3 skipped, 6 deselected** (114.43 s). Later hosted-ledger
   and trace-coverage changes passed 8 focused tests.
-- A dedicated Agents API key and saved-agent ID are set locally. The separate
-  `OPENAI_AGENTS_API_HARVEST_KEY` remains unset. Salesforce and hosted runtime
-  are now deployed, and both scenario cards are live.
+- Dedicated Agents API runtime and read-only harvest keys and the saved-agent
+  ID are set locally. Salesforce and hosted runtime are deployed, and both
+  scenario cards are live.
 
 ## Local changes
 
@@ -36,30 +36,24 @@ remain. Handoff remains at `implement` until final review gates complete.
 
 The user approved the revised Agent Spec and reuse of the existing active
 research-assistant run-as user. D124 records the Case create/update amendment.
-The generated bundle and new user-mode Case update Apex action are locally
-validated and have passed check-only validation against the correct lab org.
+The generated bundle and user-mode Case update Apex action were validated,
+deployed, published, and exercised live in the correct lab org.
 
-## Deployment runbook and remaining verification
+## Deployed components and remaining review
 
-1. Provision a dedicated runtime key and read-only harvest key in the proper
-   Secrets Manager secrets. Set `OPENAI_AGENTS_API_AGENT_ID` and
-   `OPENAI_AGENTS_API_CONFIG_HASH` after `setup_openai_agents_api.py --apply`
-   returns readback; do not put values in source.
+1. Dedicated runtime and read-only harvest keys are in their respective
+   Secrets Manager secrets. Saved-agent ID and config hash are local env values.
 2. The twin has been published and activated (version 2); its BotDefinition ID
-   is in local `SF_OPENAI_AGENTS_API_AGENT_ID`. Run `scripts/identity_preflight.py`
-   to check the full service identity matrix.
+   is in local `SF_OPENAI_AGENTS_API_AGENT_ID`. The full identity preflight passed.
 3. Bridge and console images were rebuilt fully (`src/` and `config/` are baked in).
-   Their deploy scripts source `deploy/aws_preflight.sh`. Build/deploy the
-   harvest Lambda zip and obs MCP zip if its query copy changes. Verify the
-   Dockerfile `COPY` paths and Python extras before pushing.
-4. Run both scenarios cold and warm through the hosted console; verify no callback, answer attribution,
-   action budget, session/turn IDs, idempotent second harvest, late usage,
-   OTLP span rows, and dashboard session/trace drill-down. If reverse timing
-   exceeds the action budget, keep it blocked per D123.
-5. Update `plan/09-deployment-map.md` and architecture twins for the actual
-   deployed estate. When the build is substantially done, add numbered WS35
-   item lines in `plan/07-workstreams.md`, run Jira sync dry-run, then leave
-   `--apply` to the operator unless expressly authorized.
+   Their deploy scripts source `deploy/aws_preflight.sh`. Harvest and MCP Lambda
+   zip packages were rebuilt and deployed.
+4. Hosted forward, reverse, and same-session follow-up runs passed. The reverse
+   action stayed within budget. A targeted hosted harvest and Aurora readback
+   confirmed sessions, usage, and OTLP spans. Claude cross-review remains.
+5. The deployment map, architecture diagrams, and six numbered WS35 item lines
+   are updated. Jira sync dry-run passed; apply is blocked by Jira's temporary
+   site outage.
 
 ## Validation so far
 
@@ -155,13 +149,13 @@ validated and have passed check-only validation against the correct lab org.
   to that turn, and persists the completed turn ID in both ledger backends.
   A live retry returned the update result in 14.4 seconds. Focused Python
   tests passed 148/148; Ruff and diff whitespace checks passed.
-- The harvest and MCP Lambda code was rebuilt and deployed. Agents API source
-  collection remains blocked until a separate read-only
-  `OPENAI_AGENTS_API_HARVEST_KEY` is placed in `.env` and the harvest secret is
-  updated. The verification Lambda returned HTTP 200 and its source result was
-  explicitly `blocked` with unknown coverage because that key is absent; the
-  overall `ok` flag was false. The credentials report already has both OpenAI
-  key rows.
+- The harvest and MCP Lambda code was rebuilt and deployed. The separate
+  read-only `OPENAI_AGENTS_API_HARVEST_KEY` was then provisioned and loaded
+  into the hosted harvest secret. The targeted Lambda returned HTTP 200 with
+  10 sessions, 140 events, and 44 exported spans; history, usage, and trace
+  coverage were all `complete`, with zero source errors. Aurora readback found
+  all 10 sessions with usage and events, including OTLP rows. The credentials
+  report has both OpenAI key rows.
 - Hosted console `/api/scenarios` readback shows both cards `live` with three
   forward and four reverse selectable prompts. Both ECS services reached a
   completed rollout and HTTP 200 health. Hosted `/api/run` probes passed:
@@ -172,5 +166,7 @@ validated and have passed check-only validation against the correct lab org.
 - Final full regression suite: **991 passed, 3 skipped, 6 deselected**. Full
   Ruff scan and `git diff --check` passed; `uv build` produced wheel and sdist.
 
-No `handoff built` verb has been run. WS35 workstream lines and Jira sync still
-await the final hosted console/harvest review.
+`handoff built` advanced the batch to Claude review with commit `cb08cc5`.
+WS35 has six workstream lines, now all complete. Jira sync dry-run parsed them,
+but apply still returns HTTP 404 `Site temporarily unavailable` from Jira
+before any write; retry when the site recovers.

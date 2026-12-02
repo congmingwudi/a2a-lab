@@ -3591,7 +3591,7 @@ own data rather than repeated. Method, bands and caveats: `plan/17-jev-system-on
 **Experiment A — protocol fidelity of a structured answer (recorded, deferred).**
 
 10. ⏳ Jev behind a lab adapter on REST / MCP / A2A, measuring what of `{noul, confidence, probabilities}` survives each protocol — prediction already readable in the code (A2A text-only parts vs MCP `structuredContent`). Deferred in D82.
-11. ⏳ OpenAI Decisions comparison (D125) — an evaluation-only `predicate` client and `jev_gate_eval.py --compare decisions` / `--provider decisions`, scored on the same 14 author-labelled situations and Jev bands; each call traced, incomplete answers excluded, and the Supplier Disruption Details pane explains how to run and interpret it. Local code and tests built; measured Jev/Decisions run recorded in `plan/03-results.md` (Decisions saved 33% of legs but wrongly skipped Customer operations for supplier insolvency). Independent review and console publication remain before marking complete.
+11. ✅ OpenAI Decisions comparison (D125) — an evaluation-only `predicate` client and `jev_gate_eval.py --compare decisions` / `--provider decisions`, scored on the same 14 author-labelled situations and Jev bands; each call traced, incomplete answers excluded, and the Supplier Disruption Details pane explains how to run and interpret it. Local code and tests built; measured Jev/Decisions run recorded in `plan/03-results.md` (Decisions saved 33% of legs but wrongly skipped Customer operations for supplier insolvency). Independent review PASS (`build-notes/claude/reviews/ws26-decisions.md`; its three nits fixed — every key checked before any paid call, candidates scored on the situations all answered, the plan/17 redeploy sentence corrected); Details copy published hosted 2026-12-01 (`a2alab-console:173`). The live gate stays Jev.
 
 ## WS27 — Data 360 Agentic Memory and Context: one memory across every platform (raised 2026-10-12, D83, D84)
 
@@ -3912,6 +3912,7 @@ existing lab bridge and observability tables.
 5. ✅ Run Salesforce Apex tests, full Python regression and lint gates,
    identity preflight, and hosted forward/reverse plus multi-turn probes;
    record timings and limitations in `plan/03-results.md`.
-6. ⏳ Provision a separate read-only `OPENAI_AGENTS_API_HARVEST_KEY`, update the
+6. ✅ Provision a separate read-only `OPENAI_AGENTS_API_HARVEST_KEY`, update the
    hosted harvest secret, and confirm managed-session rows, usage, and OTLP
-   spans appear in the existing observability views.
+   spans appear in the existing observability views (10 sessions, 140 events,
+   44 spans; all three coverage signals complete on 2026-12-01).

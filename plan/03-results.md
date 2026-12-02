@@ -3345,9 +3345,9 @@ the lab org. This is a managed-agent comparison with the existing SDK pair;
 | Hosted forward same-session follow-up | 18.1 s then 14.4 s; second answer matched second prompt |
 
 The reverse action stayed within its budget in this one cold published-agent
-probe. The read-only Agents API harvest key is not yet configured, so these are
-live execution results, not hosted observability coverage results. The separate
-local trace-export probe harvested one session, five events, and two spans.
-The Salesforce identity preflight passed every configured caller. The hosted
-harvest Lambda returned HTTP 200, with the Agents API source explicitly
-`blocked` and coverage unknown until its read-only key is supplied.
+probe. The Salesforce identity preflight passed every configured caller. After
+the separate read-only harvest key was configured, a targeted hosted Lambda
+run collected **10 sessions, 140 events, and 44 OTLP spans** with history,
+usage, and trace coverage all `complete` and zero source errors. Aurora
+readback found 10 stored sessions, all with usage and events; one sampled
+session had 20 events, including eight OTLP spans.

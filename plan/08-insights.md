@@ -437,7 +437,7 @@ flowchart LR
 
 The Agents API rejected `gpt-5-mini` for Managed Agents on 2026-12-01, so the saved agent uses `gpt-6-astra`. Model choice is a second variable in this comparison until a common supported model is tested.
 
-The architectural pairing is OpenAI Agents SDK with Claude Agent SDK, and OpenAI Agents API with Claude Managed Agents. These are comparable operating models, not claims of identical features. The OpenAI Agents API pair is deployed and measured; its separate hosted session/trace harvester is blocked pending a read-only key. See plan/03-results.md.
+The architectural pairing is OpenAI Agents SDK with Claude Agent SDK, and OpenAI Agents API with Claude Managed Agents. These are comparable operating models, not claims of identical features. The OpenAI Agents API pair is deployed and measured; its separate hosted session/trace harvester collected 10 managed sessions, 140 events, and 44 spans with history, usage, and trace coverage complete. See plan/03-results.md.
 
 **Advisor take:** Ask who operates the agent loop, persists conversation state, and handles recovery. With an application-hosted SDK, your team operates the process using the framework's capabilities. With a managed agent service, the provider operates the harness and sessions, while your application still owns business authorization and integration behavior. Tool execution is a separate decision: a managed OpenAI agent can request an Agentforce function that the lab executes on its own host.
 

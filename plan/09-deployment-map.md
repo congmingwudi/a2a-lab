@@ -1472,9 +1472,10 @@ is concrete in a way architecture diagrams usually are not.
   the saved agent. The 44.6-second live reverse turn included a 31.8-second
   external action, within the Apex action budget.
 - The observability harvest and MCP Lambdas carry the new source and query
-  code. Hosted Agents API harvesting remains `blocked` until the separate
-  read-only `OPENAI_AGENTS_API_HARVEST_KEY` is provisioned. The Credentials
-  Expiry Analysis already reports both OpenAI project keys as no-expiry.
+  code. The separate read-only `OPENAI_AGENTS_API_HARVEST_KEY` is in the
+  harvest secret; a targeted hosted run collected 10 sessions, 140 events,
+  and 44 spans with complete history, usage, and trace coverage. The
+  Credentials Expiry Analysis reports both OpenAI project keys as no-expiry.
 
 ## Related
 
