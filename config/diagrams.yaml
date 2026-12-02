@@ -16,7 +16,7 @@ diagrams:
   - id: identity-and-secrets
     title: "Who authenticates as what"
     caption: >
-      Every hosted seam loads its credentials from its own Secrets Manager secret (F1/D39), so runtime configs carry only a secret ARN. The callers with a dedicated job present a per-caller External Client App (F6/D37): claude, openai, shim, obs, tab_embed, af_a2a (client credentials, D106/D109), and the memory ECA via JWT-bearer (D83/D91), which also signs the console's POS ingest until a dedicated a2a_lab_pos exists (WS32 item 11, D118). The Agents API lab client in the console reuses a2a_lab_openai for ask_agentforce (D123). The bridge still holds the memory ECA for its /memory/turn verb, which has had no caller since the Concierge registration was retired 2026-11-03 (D83). The bridge, faces, briefs and console still also hold the shared a2a_lab_app pair.
+      AWS-hosted seams generally load credentials from their Secrets Manager secrets (F1/D39), except the obs MCP bearer token in Lambda env; Heroku, Agent Engine and Foundry use their platform configuration or connection credentials (plan/09 L4). Dedicated callers present per-caller External Client Apps (F6/D37): claude, openai, shim, obs, tab_embed, af_a2a (client credentials, D106/D109), and the memory ECA via JWT-bearer (D83/D91), which also signs the console's POS ingest until a dedicated a2a_lab_pos exists (WS32 item 11, D118). The Agents API lab client in the console reuses a2a_lab_openai for ask_agentforce (D123). The bridge's /memory/turn verb is live for the Customer Memory Agentforce registration (D121). The console, faces, AgentCore runtimes and Agent Engine hold af_a2a for native inbound A2A; faces uses ask_agentforce_a2a_native. The bridge, faces, briefs and console still also hold the shared a2a_lab_app pair.
     insights: [least-privilege-is-identity, credential-locality]
     readme: true
     mermaid: |
@@ -53,11 +53,12 @@ diagrams:
           SCON -- "a2a_lab_tab_embed<br/>web via JWT-bearer (frontdoor, WS19)" --> TAB["Tableau Next<br/>embed session"]
           SCON -- "a2a_lab_obs<br/>api" --> DMO
           SB -- "a2a_lab_app (shared)" --> AAPI
-          SB -. "a2a_lab_memory<br/>JWT-bearer, run-as user (D83)<br/>POST /memory/turn: idle since 2026-11-03" .-> MEM["Data 360 Agentic Memory<br/>/api/v1/agentic/*"]
+          SB -- "a2a_lab_memory<br/>JWT-bearer, run-as user (D83)<br/>POST /memory/turn: live customer memory (D121)" --> MEM["Data 360 Agentic Memory<br/>/api/v1/agentic/*"]
           SF -- "a2a_lab_memory<br/>aid + customer xid (D91/D104)" --> MEM
           SCON -- "a2a_lab_memory<br/>case preflight + seed/recall (D102)" --> MEM
           SCON -- "a2a_lab_memory (until a2a_lab_pos, WS32 item 11)<br/>Ingestion API A2ALab_POS · ring up a purchase (D118)" --> POS[("Data 360<br/>A2ALab_POS_Order")]
           SCON -- "a2a_lab_af_a2a<br/>client credentials · extended /v1/card (D106/D109)" --> AFN["Agentforce native<br/>inbound A2A (pilot)"]
+          SF -- "a2a_lab_af_a2a<br/>client credentials · ask_agentforce_a2a_native (D106/D109)" --> AFN
           SBR -- "a2a_lab_app (shared)<br/>writes A2ALab_Account_Brief__c" --> SFORG[("Salesforce org")]
   - id: console-two-mints
     title: "One signing key, two public mints"

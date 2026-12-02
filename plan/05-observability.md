@@ -147,15 +147,18 @@ no join and correlate to the LangSmith run id only).
   output/tool-call/usage detail, but only by known id; stored 30 days
   (`store:true` default); **no list endpoint** → persist response ids as we
   create them. Conversations API same pattern (items exempt from the TTL).
-- **Agents API (WS35, built locally; one live probe):** saved agents expose
+- **Agents API (WS35, hosted and exercised):** saved agents expose
   discoverable sessions, items and turns, nullable usage, and per-session
   paginated OTLP trace export. The `openai-agents-api` harvester is a separate
   source from `openai` (SDK/Responses) and writes sessions to `obs_sessions`,
   items/turns/spans to `obs_events` (`otel.*` for spans). A general-research
   session on 2026-12-01 confirmed export access and produced two OTLP spans
   and complete history/usage/trace coverage in a temporary local harvest.
-  Paired-call latency and hosted harvest remain unverified; pending or forbidden
-  traces do not count as observed spans. See D123 and
+  Subsequent hosted console forward and reverse calls measured 23.9s and 46.8s.
+  A targeted hosted Lambda harvest collected 10 sessions, 140 events and 44 OTLP
+  spans with complete history, usage and trace coverage and zero source errors.
+  Pending or forbidden traces still do not count as observed spans. See D123,
+  `plan/03-results.md` and
   `build-notes/codex/reviews/openai-agents-api-pair.md`.
 - **Assistants API sunsets 2026-08-26** — do not build anything on
   runs/run-steps.

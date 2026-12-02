@@ -23,7 +23,7 @@ artifacts. Read down until you have the detail you need, then stop.
 - **L3** — Path B end to end: the platforms reach into Salesforce
 - **L4** — identity: who authenticates as what, and which way federation runs
 - **L5** — observability: seven interiors, one store
-- **L5.5** — DNS: the five public hostnames, and what each one is for
+- **L5.5** — DNS: the public hostnames, and what each one is for
 - **L5.7** — scheduled and long-running processes (the async inventory)
 - **L5.8** — the cross-region Zero Copy path: data residency and a real latency measurement
 - **L6** — code → deployment: which file becomes which running thing
@@ -188,7 +188,7 @@ flowchart TB
   end
 
   subgraph MULE["MuleSoft — CloudHub 2.0 us-east-1"]
-    BROKER["Agent Fabric broker<br/>Omni Gateway agent-network-shared-gw (WS10)"]
+    BROKER["Agent Fabric broker<br/>Omni Gateway agent-network-shared-gw (WS10)<br/>STOPPED since 2026-10-20"]
   end
 
   subgraph LAP["The laptop — dev only"]
@@ -203,7 +203,7 @@ flowchart TB
   BRIDGE --> AF
   BRIDGE --> LG
   LG -->|"consult"| SHIM
-  CONSOLE -.->|"A2A ingress /broker1/"| BROKER
+  CONSOLE -.->|"A2A ingress /broker1/ · stopped"| BROKER
   BROKER -.->|"consult (unproven end to end)"| FACES
   RUNTIMES -->|"consult"| SHIM
   ADK -->|"consult"| SHIM
@@ -249,11 +249,12 @@ platforms.
 
 **The asymmetry the arrows make obvious:** AWS is not just a peer. Almost every
 line passes through something the lab itself hosts there — the bridge, the shim,
-the fan-out server, the observability store — while GCP, Azure and Anthropic hold agents and nothing else; Heroku hosts the LangGraph dyno (D77) and MuleSoft hosts the Agent Fabric broker (WS10).
+the fan-out server, the observability store — while GCP, Azure and Anthropic hold agents and nothing else; Heroku hosts the LangGraph dyno (D77) and MuleSoft hosts the Agent Fabric broker (WS10), whose gateway has been stopped since 2026-10-20.
 
-**The dotted lines are the harvest**, not a call path: the observability job
-pulling each platform's own record of what happened, on a schedule, in the
-opposite direction from the traffic.
+**The dotted lines mark observation, local development, and unproven or inactive
+paths.** The observability job pulls each platform's own record on a schedule;
+the console-to-broker line is inactive while the MuleSoft gateway is stopped,
+and the broker-to-faces consult remains unproven end to end.
 
 ---
 
@@ -300,6 +301,7 @@ flowchart LR
   ACO --> SEC
   ACS --> SEC
   HARV --> STORE
+  CON -.->|"Harvest button · async invoke"| HARV
   OMCP --> STORE
 ```
 
@@ -313,7 +315,7 @@ is chosen by **what the component's work costs in seconds**, not by preference.
 | ECS Fargate + ALB | **the bridge**, plus the console and the faces as host-header rules on the same ALB (WS13) | Path A's budget is **45s** (action ~85-90s → Apex 110s → bridge 45s). An HTTP API would have silently cut 15s off the lab's sync research depth. An ALB's `idle_timeout` is a settable attribute — set to **120s** on every deploy so a console edit cannot reintroduce the ceiling. The console and faces share the bridge's ALB, so they add no second load balancer. |
 | ECS Fargate, no front door | the brief watcher `a2alab-briefs` (D52, WS13) | A long-running watcher that serves nothing: it reuses the faces image and has no ALB or target group. |
 | Bedrock AgentCore Runtime | Claude + OpenAI + Strands self-hosted agents | The point of D26: an agent runtime with an **IAM data plane and no public HTTP endpoint**. Callers use `invoke_agent_runtime` with SigV4; there is no URL to leak. |
-| EventBridge → Lambda | obs harvest | Nothing calls it. It wakes up, pulls each platform's logs, writes Aurora, sleeps. |
+| EventBridge → Lambda | obs harvest | The enabled six-hour schedule invokes it; the hosted console's Harvest button can also invoke it asynchronously. It pulls platform logs and writes Aurora. |
 
 **The rule to take away:** *host to the measured ceiling, not the observed
 average.* Six of six pathways through the hosted bridge measured **1.2–12.6s**
@@ -579,10 +581,10 @@ flowchart TB
 
 **What you are looking at.** The rule from D39, scoped to the runtime/data
 plane: **at runtime, AWS SSO is the only interactive human login the lab's data
-plane needs.** The harvest and every hosted component fetch each other platform
+plane needs.** AWS-hosted components generally fetch each other platform
 credential as a service identity from Secrets Manager — never an `az login`,
 never a `gcloud auth`, never a value that exists only in someone's `.env`
-(enforced by `observability/credentials.py`). Three hosted components are
+(enforced by `observability/credentials.py`). Four hosted components are
 exceptions. The Heroku LangGraph dyno (WS4/D77) carries its Salesforce client
 credentials and a static IAM key as Heroku config vars
 (`deploy/heroku/deploy_langgraph.sh`). The Vertex AI Agent Engine agents (WS2/WS8)
@@ -591,7 +593,10 @@ and the shim token as Agent Engine env vars copied from `.env` by
 `deploy/adk/deploy_adk.py`; only their AWS identity is federated (D40). On AWS
 itself, the obs MCP Lambda (`a2alab-obs-mcp`, D23) still holds
 `A2ALAB_OBS_MCP_TOKEN` in its own function env (`interop.secret_env` already
-supports moving it into a runtime secret). Provisioning is the deliberate
+supports moving it into a runtime secret). The Foundry RemoteA2A project
+connection copies `A2ALAB_TOKEN` from `.env` into its `x-lab-token` CustomKeys
+credential (`deploy/foundry/provision_foundry.py`); it does not read Secrets
+Manager at runtime. Provisioning is the deliberate
 exception, on the Google side only: the AWS→GCP federation
 (`deploy/bridge/gcp_federation.sh`, `deploy/fanout/provision_gcp_federation.py`)
 drives the `gcloud` CLI under the operator's own Google login (`gcloud auth
@@ -681,11 +686,11 @@ Two related rules make that safe rather than merely convenient:
   reads `${VAR:?set VAR in .env}` so a missing value fails at the top instead of
   quietly targeting the wrong cloud. A test fails the build if an AWS account id
   or profile name reappears in a tracked file.
-- **Every AWS deploy proves its target account first.** `deploy/aws_preflight.sh`
-  resolves the session with `sts get-caller-identity` and refuses to continue
-  unless it matches `A2ALAB_AWS_ACCOUNT_ID`. Removing the account label from the
-  repo makes a wrong-account deploy *easier* to attempt, so the guard went in
-  with the scrub, not after it.
+- **AWS shell deploys check their target account.** `deploy/aws_preflight.sh`
+  resolves the session with `sts get-caller-identity` and rejects a mismatch
+  when `A2ALAB_AWS_ACCOUNT_ID` is set. If it is unset, the script warns and
+  continues; `deploy/adk/provision_aws_federation.py` does not call this shell
+  preflight. Set the expected account before deploying to make the check strict.
 - **The console's public surface names no accounts either.** `/api/scenarios`
   and `/api/targets` are unauthenticated — the landing exhibit renders from
   them — and they carried the vendor console deep links, which is where the
@@ -991,7 +996,7 @@ record.
 
 ---
 
-## L5.5 — DNS: the five public hostnames, and what each one is for
+## L5.5 — DNS: the public hostnames, and what each one is for
 
 ```mermaid
 flowchart LR
@@ -1018,19 +1023,21 @@ flowchart LR
   HK --> DYN["Heroku web dyno<br/>3 langgraph faces by path"]
 ```
 
-Every **AWS-fronted** entrance to the lab is a **CNAME in Cloudflare, proxied
+Every **AWS-fronted named** entrance in this map is a **CNAME in Cloudflare, proxied
 (orange), with SSL/TLS mode Full (strict)** — and, since the WS13 cutover, three
-of the four Cloudflare records point at the *same* ALB. Recorded here because
+of the six Cloudflare records point at the *same* ALB. Recorded here because
 such a hostname is the one piece of the AWS estate no script creates: each is a
-hand-made record, and a lab that is otherwise fully deployed still has four
-manual DNS steps hiding in it. The **one exception is the LangGraph platform**
+hand-made record, and a lab that is otherwise fully deployed still has six
+manual DNS steps hiding in it. The **one exception among lab-named hosts is the LangGraph platform**
 (WS4/D77, live 2026-08-17): its public entrance
 `a2a-lab-langgraph-<hash>.herokuapp.com` is a **Heroku-assigned domain created by
 `deploy/heroku/deploy_langgraph.sh`** — Heroku's randomized default domain
 (`<app>-<12-hex>.herokuapp.com`, assigned at app creation; the exact origin lives
 in `A2ALAB_LANGGRAPH_BASE` in `.env`) — not a Cloudflare record, and not manual.
-So there are five public hostnames, four of them hand-made Cloudflare CNAMEs and
-one produced by a deploy script.
+The table covers seven lab-named public hostnames: six hand-made Cloudflare
+CNAMEs and one Heroku-assigned domain produced by a deploy script. The shim,
+fan-out MCP and obs MCP also have AWS-assigned API Gateway endpoints, created
+by their deploy scripts; those endpoints are outside this named-host map.
 
 | Hostname | Points at | Serves | Created |
 |---|---|---|---|
@@ -1038,7 +1045,7 @@ one produced by a deploy script.
 | `console-lab` | the same ALB | The lab console, routed by a host-header rule (priority 20) | 2026-07-28 (WS13 item 1) |
 | `faces-lab` | the same ALB | All fourteen protocol faces, rule priority 30, addressed by **path**: `/<target-name>/...` | 2026-07-28 (WS13 item 2) |
 | `claude-rest-lab`, `claude-mcp-lab`, `claude-a2a-lab` | the `cloudflared` tunnel | Local development only. Superseded for hosted use by `faces-lab`; kept because the tunnel is now a dev convenience rather than the front door | M6 |
-| `a2a-lab-langgraph-<hash>.herokuapp.com` (`A2ALAB_LANGGRAPH_BASE`) | Heroku web dyno | The three LangGraph faces (REST/MCP/A2A) by path; the AWS bridge reaches its A2A face for reverse Path A | 2026-08-17 by `deploy/heroku/deploy_langgraph.sh` (WS4/D77) — the only entrance a script creates |
+| `a2a-lab-langgraph-<hash>.herokuapp.com` (`A2ALAB_LANGGRAPH_BASE`) | Heroku web dyno | The three LangGraph faces (REST/MCP/A2A) by path; the AWS bridge reaches its A2A face for reverse Path A | 2026-08-17 by `deploy/heroku/deploy_langgraph.sh` (WS4/D77) — the only lab-named entrance a script creates |
 
 **Why three hostnames and one load balancer.** The ALB terminates TLS on :443
 with the imported Cloudflare Origin certificate for `*.agenticthings.com`, so
@@ -1263,7 +1270,7 @@ flowchart LR
 | `src/platforms/strands/` | `deploy/agentcore/deploy.sh strands` | AgentCore runtime `a2alab_strands` + secret `a2alab/runtime/strands` (Salesforce client id/secret + `BRIDGE_TOKEN` for the ADK bridge route + `AF_SHIM_TOKEN`; no model API key — the model runs on Bedrock via the runtime IAM role) + `bedrock:InvokeModel` on the runtime role. **LIVE 2026-08-04** (WS5/D66): Kiro delivered the `strands-sdk` backend (`plan/12`), the runtime is created, and `strands-to-agentforce` runs against it — model `claude-haiku-4-5` on Bedrock via the runtime IAM role (no API key), matched to the Claude AgentCore twin so only the SDK differs. The D25 Strands-paired Agentforce twin (`A2ALab_Research_Assistant_Strands`, `SF_STRANDS_AGENT_ID`) is provisioned and active, so `ask_agentforce` consults it directly. **WS5 cross-hyperscaler (2026-08-11):** the runtime now also carries `ADK_A2A_ENDPOINT`, `A2ALAB_BRIDGE_URL` and `BRIDGE_TOKEN` for the Strands → Google ADK cell, exposed as two tools — `ask_google_adk` (native-direct: the runtime role `a2alab-agentcore` federates into GCP, keyless, no lab server in the path) and `ask_google_adk_bridge` (via the already-federated bridge, both wire payloads captured). The direct route needs `deploy/agentcore/gcp_federation.sh strands` run once and `google-auth` in the image (added to `strands.Dockerfile` — it is not pulled by the `strands`/`aws` extras). Remaining caveat: `platform_ref` (Bedrock request-id) comes back null at this SDK version | AWS |
 | `src/platforms/agentforce/` (shim) + `deploy/shim/handler.py` | `build_zip.sh` then `deploy_shim.sh` | Lambda `a2alab-af-shim` + API Gateway HTTP API + secret `a2alab/runtime/shim` | AWS |
 | `src/fanout_mcp/` | `build_zip.sh` then `deploy_fanout.sh` | Lambda `a2alab-fanout-mcp` + API Gateway + secret `a2alab/runtime/fanout-mcp` | AWS |
-| `src/observability/` | `deploy/obs/build_zips.sh` then `deploy_harvest.sh` / `expose_mcp.sh` | Lambdas `a2alab-obs-harvest` (EventBridge 6h) and `a2alab-obs-mcp` (+ API Gateway), secret `a2alab/obs/harvest`, role policy `a2alab-obs-promql`. **WS16:** the harvest role also needs `logs:FilterLogEvents` on `/a2alab/coding-agents/otlp` for the `coding-logs` source (owned by `deploy_harvest.sh`) — same shape as the PromQL grant. **WS5/D67:** and `a2alab-obs-strands` (`cloudwatch:GetMetricStatistics` for the `AWS/Bedrock` meters + `logs:FilterLogEvents` on `/aws/bedrock-agentcore/runtimes/*` for the Strands runtime access log). **Track B (Moirai exploration, 2026-08-11):** `infra_source.py` adds the `infra-aws`/`infra-gcp`/`infra-azure` sources (config `config/infra_metrics.yaml` → `lab.infra_metrics`); they ride the same Lambda and reuse the existing identities — the CloudWatch `GetMetricData` grant is already present (from `coding`), and GCP/Azure use the harvest secret's key + Entra SP. Opt-in (`infra` group), never in the 6h sweep | AWS |
+| `src/observability/` | `deploy/obs/build_zips.sh` then `deploy_harvest.sh` / `expose_mcp.sh` | Pre-provisioned Lambdas `a2alab-obs-harvest` (enabled EventBridge six-hour schedule) and `a2alab-obs-mcp`; these scripts update function code and configuration, while `expose_mcp.sh` creates the API Gateway and its role if absent. The harvest secret is `a2alab/obs/harvest`. Its role has base policy `a2alab-obs-access` plus managed inline grants `a2alab-obs-promql`, `a2alab-obs-coding-logs`, `a2alab-obs-strands` and `a2alab-obs-expiry` (WS14). **WS16:** the harvest role also needs `logs:FilterLogEvents` on `/a2alab/coding-agents/otlp` for the `coding-logs` source (owned by `deploy_harvest.sh`) — same shape as the PromQL grant. **WS5/D67:** and `a2alab-obs-strands` (`cloudwatch:GetMetricStatistics` for the `AWS/Bedrock` meters + `logs:FilterLogEvents` on `/aws/bedrock-agentcore/runtimes/*` for the Strands runtime access log). **Track B (Moirai exploration, 2026-08-11):** `infra_source.py` adds the `infra-aws`/`infra-gcp`/`infra-azure` sources (config `config/infra_metrics.yaml` → `lab.infra_metrics`); they ride the same Lambda and reuse the existing identities — the CloudWatch `GetMetricData` grant is already present (from `coding`), and GCP/Azure use the harvest secret's key + Entra SP. Opt-in (`infra` group), never in the 6h sweep | AWS |
 | `src/obs_mcp/` | `deploy/obs/expose_mcp.sh` (`--code` for code alone) | Function code for `a2alab-obs-mcp`. **Nothing pushed this zip until 2026-07-27** — `expose_mcp.sh` built the API and left the code to a hand-run `update-function-code` | AWS |
 | `observability/pg.py` `DDL` + `ROLE_GRANTS` | `scripts/pg_migrate.py` | Schema changes in Aurora `a2alab`, run as the **table owner**, plus (WS19/D69) `lab_reader`'s federation posture — read-only, 15s `statement_timeout`, `CONNECTION LIMIT 15`, SELECT on `lab.*` + default privileges. `pg_backfill.py` (rows only) connects as `lab_writer`, which cannot ALTER | AWS |
 | `config/salesforce_ip_ranges.yaml` | `deploy/obs/deploy_datacloud_ingress.sh` | WS19/D69+D70: a scoped, TLS-only **5432 ingress** rule on SG `a2alab-aurora-sg` for the Data Cloud tenant's egress `/32`s (eu-central-1 → the us-east-1 cluster) — the one path the Data API design avoided, for the Zero Copy connector only. The D23 lab-host `/32` left over from provisioning was revoked on 2026-10-29 (L5). The IPs come from the **"IP Addresses Used by Data 360 Services"** article, NOT `ip-ranges.salesforce.com` (D70). `--verify` checks that every pinned `/32` is authorized on the SG and that nothing unpinned is (the article has no JSON manifest to diff); `--tls` associates a custom cluster parameter group (`rds.force_ssl=1`); `--revoke` takes it back down. The Data 360 connection itself is created in the Setup UI (WS19 item 5, D70), not here | AWS |

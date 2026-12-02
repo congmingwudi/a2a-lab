@@ -599,12 +599,14 @@ console's merged call path).
 
 ## Security model, hop by hop
 
-Two shared secrets protect everything we host, because every hosted app is on
-the open internet — the bridge, console and protocol faces sit behind the
+Two shared secrets protect the lab's public HTTP seams. The bridge, console and
+protocol faces sit behind the
 public ALB `a2alab-bridge` (Cloudflare-proxied `bridge-lab` / `console-lab` /
 `faces-lab`, plan/09-deployment-map.md L5.5), and for local development the
 `cloudflared` tunnel publishes the local stack (D20) — and neither the
-Cloudflare edge nor the ALB does **any** auth; each app enforces its own:
+Cloudflare edge nor the ALB does **any** auth. Each public app enforces its own token:
+The brief watcher has no load balancer or inbound HTTP path, and AgentCore
+runtimes use an IAM data plane with no public HTTP endpoint.
 
 | Secret | Protects | Sent as |
 |---|---|---|
@@ -661,17 +663,19 @@ flowchart LR
     SCON -- "a2a_lab_tab_embed<br/>web via JWT-bearer (frontdoor, WS19)" --> TAB["Tableau Next<br/>embed session"]
     SCON -- "a2a_lab_obs<br/>api" --> DMO
     SB -- "a2a_lab_app (shared)" --> AAPI
-    SB -. "a2a_lab_memory<br/>JWT-bearer, run-as user (D83)<br/>POST /memory/turn: idle since 2026-11-03" .-> MEM["Data 360 Agentic Memory<br/>/api/v1/agentic/*"]
+    SB -- "a2a_lab_memory<br/>JWT-bearer, run-as user (D83)<br/>POST /memory/turn: live customer memory (D121)" --> MEM["Data 360 Agentic Memory<br/>/api/v1/agentic/*"]
     SF -- "a2a_lab_memory<br/>aid + customer xid (D91/D104)" --> MEM
     SCON -- "a2a_lab_memory<br/>case preflight + seed/recall (D102)" --> MEM
     SCON -- "a2a_lab_memory (until a2a_lab_pos, WS32 item 11)<br/>Ingestion API A2ALab_POS · ring up a purchase (D118)" --> POS[("Data 360<br/>A2ALab_POS_Order")]
     SCON -- "a2a_lab_af_a2a<br/>client credentials · extended /v1/card (D106/D109)" --> AFN["Agentforce native<br/>inbound A2A (pilot)"]
+    SF -- "a2a_lab_af_a2a<br/>client credentials · ask_agentforce_a2a_native (D106/D109)" --> AFN
     SBR -- "a2a_lab_app (shared)<br/>writes A2ALab_Account_Brief__c" --> SFORG[("Salesforce org")]
 ```
 
-Runtime configs carry only the secret's **ARN**; `interop.secret_env` resolves
+AWS runtime configs carry the secret's **ARN**; `interop.secret_env` resolves
 it at container start, and a failed fetch refuses to boot rather than running
-credential-less. Nothing in a runtime description is a credential.
+credential-less. Non-AWS hosted connections use their platform's credential
+store or deployment environment (see plan/09 L4).
 
 Two things the scope split does NOT show, both learned the expensive way: an
 External Client App must also enable **JWT-based access tokens** before the

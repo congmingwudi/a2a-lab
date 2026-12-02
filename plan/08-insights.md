@@ -431,13 +431,13 @@ flowchart LR
 
 ### SDK-hosted and provider-managed agents differ in who operates the agent loop
 
-*Status: hypothesis · refs: D24, D26, D27, plan/05-observability.md, build-notes/codex/openai-agents-api-pair-plan.md*
+*Status: observed · refs: D24, D26, D27, plan/05-observability.md, build-notes/codex/openai-agents-api-pair-plan.md*
 
-**What the lab showed:** The lab's OpenAI implementation constructs an Agent and calls Runner.run through the OpenAI Agents SDK. Its Claude SDK backend similarly runs an application-hosted agent harness. Claude Managed Agents provides the managed counterpart. The live OpenAI Agents API pair adds a saved agent and managed sessions. Hosted forward and reverse runs completed in 23.9 and 46.8 seconds respectively (D24, D26, D123, WS35).
+**What the lab showed:** The lab's OpenAI implementation constructs an Agent and calls Runner.run through the OpenAI Agents SDK. Its Claude SDK backend similarly runs an application-hosted agent harness. Claude Managed Agents provides the managed counterpart. The live OpenAI Agents API pair adds a saved OpenAI agent and managed sessions. The hosted forward and reverse runs completed in 23.9 and 46.8 seconds respectively (D123, WS35).
 
-The Agents API rejected `gpt-5-mini` for Managed Agents on 2026-12-01, so the saved agent uses `gpt-6-astra`. Model choice is a second variable in this comparison until a common supported model is tested.
+The Agents API rejected gpt-5-mini for Managed Agents on 2026-12-01. The saved agent therefore uses gpt-6-astra; model choice is a second variable in this comparison until a common supported model is tested.
 
-The architectural pairing is OpenAI Agents SDK with Claude Agent SDK, and OpenAI Agents API with Claude Managed Agents. These are comparable operating models, not claims of identical features. The OpenAI Agents API pair is deployed and measured; its separate hosted session/trace harvester collected 10 managed sessions, 140 events, and 44 spans with history, usage, and trace coverage complete. See plan/03-results.md.
+The architectural pairing is OpenAI Agents SDK with Claude Agent SDK, and OpenAI Agents API with Claude Managed Agents. These are comparable operating models, not claims of identical features. The OpenAI Agents API pair is deployed and measured. Its separate hosted session/trace harvester collected 10 managed sessions, 140 events, and 44 spans with history, usage, and trace coverage complete. See plan/03-results.md.
 
 **Advisor take:** Ask who operates the agent loop, persists conversation state, and handles recovery. With an application-hosted SDK, your team operates the process using the framework's capabilities. With a managed agent service, the provider operates the harness and sessions, while your application still owns business authorization and integration behavior. Tool execution is a separate decision: a managed OpenAI agent can request an Agentforce function that the lab executes on its own host.
 
@@ -463,7 +463,7 @@ The second half is sharper because the lab got it wrong for a week (2026-07-25):
 
 **Advisor take:** Make credential locality explicit in every agent integration review — across trust boundaries, prefer broker/host-side tool patterns where the reasoning runtime never holds partner secrets, because an agent that can be prompt-injected should not also be an agent holding your partner's keys. Then ask the question most reviews skip: WHICH IDENTITY does this code authenticate as, and could a developer's own login satisfy it? Pick exactly one human login as the root of trust (the lab uses AWS SSO), make every other credential a service identity fetched with it from a managed secret, and construct cloud credentials EXPLICITLY — the convenience chains are appropriate for a CLI and actively harmful in a service, because they turn "unconfigured" into "works on my machine." A credential chain that can fall back to a person does not test production; it hides the gap until the code is somewhere a person is not.
 
-**Who authenticates as what** — Every hosted seam loads its credentials from its own Secrets Manager secret (F1/D39), so runtime configs carry only a secret ARN. The callers with a dedicated job present a per-caller External Client App (F6/D37): claude, openai, shim, obs, tab_embed, and the memory ECA via JWT-bearer (D83/D91). The bridge, faces, briefs and console still also hold the shared a2a_lab_app pair.
+**Who authenticates as what** — AWS-hosted seams generally load credentials from their Secrets Manager secrets (F1/D39), except the obs MCP bearer token in Lambda env; Heroku, Agent Engine and Foundry use their platform configuration or connection credentials (plan/09 L4). Dedicated callers present per-caller External Client Apps (F6/D37): claude, openai, shim, obs, tab_embed, af_a2a (client credentials, D106/D109), and the memory ECA via JWT-bearer (D83/D91), which also signs the console's POS ingest until a dedicated a2a_lab_pos exists (WS32 item 11, D118). The Agents API lab client in the console reuses a2a_lab_openai for ask_agentforce (D123). The bridge's /memory/turn verb is live for the Customer Memory Agentforce registration (D121). The console, faces, AgentCore runtimes and Agent Engine hold af_a2a for native inbound A2A; faces uses ask_agentforce_a2a_native. The bridge, faces, briefs and console still also hold the shared a2a_lab_app pair.
 
 ```mermaid
 flowchart LR
@@ -493,14 +493,18 @@ flowchart LR
 
     SC -- "a2a_lab_claude<br/>chatbot_api, sfap_api" --> AAPI["Agentforce<br/>Agent API"]
     SO -- "a2a_lab_openai<br/>chatbot_api, sfap_api" --> AAPI
+    SCON -- "a2a_lab_openai<br/>Agents API ask_agentforce (D123)" --> AAPI
     SS -- "a2a_lab_shim<br/>chatbot_api, sfap_api" --> AAPI
     SH -- "a2a_lab_obs<br/>api" --> DMO[("Data Cloud DMOs")]
     SCON -- "a2a_lab_tab_embed<br/>web via JWT-bearer (frontdoor, WS19)" --> TAB["Tableau Next<br/>embed session"]
     SCON -- "a2a_lab_obs<br/>api" --> DMO
     SB -- "a2a_lab_app (shared)" --> AAPI
-    SB -- "a2a_lab_memory<br/>JWT-bearer, run-as user (D83)" --> MEM["Data 360 Agentic Memory<br/>/memory/turn"]
+    SB -- "a2a_lab_memory<br/>JWT-bearer, run-as user (D83)<br/>POST /memory/turn: live customer memory (D121)" --> MEM["Data 360 Agentic Memory<br/>/api/v1/agentic/*"]
     SF -- "a2a_lab_memory<br/>aid + customer xid (D91/D104)" --> MEM
     SCON -- "a2a_lab_memory<br/>case preflight + seed/recall (D102)" --> MEM
+    SCON -- "a2a_lab_memory (until a2a_lab_pos, WS32 item 11)<br/>Ingestion API A2ALab_POS · ring up a purchase (D118)" --> POS[("Data 360<br/>A2ALab_POS_Order")]
+    SCON -- "a2a_lab_af_a2a<br/>client credentials · extended /v1/card (D106/D109)" --> AFN["Agentforce native<br/>inbound A2A (pilot)"]
+    SF -- "a2a_lab_af_a2a<br/>client credentials · ask_agentforce_a2a_native (D106/D109)" --> AFN
     SBR -- "a2a_lab_app (shared)<br/>writes A2ALab_Account_Brief__c" --> SFORG[("Salesforce org")]
 ```
 
@@ -525,15 +529,19 @@ flowchart LR
     KEY -- "short-lived JWT<br/>sub=mulesoft-omni-gateway" --> MULE
 ```
 
-**Customer continuity: Claude teaches, OpenAI recalls** — A verified lab persona resolves to Maya's unified Data 360 Individual. Claude and OpenAI share one memory registration, A2ALab_Memory_Case, and the same governed xid (platform identity stays in the execution trace, not in memory partitions, D105); remembered customer context and each run's fresh Agentforce CRM contribution stay visibly distinct.
+**Customer continuity across Claude, OpenAI, and Agentforce** — A verified lab persona maps (environment-only, D117) to Maya's CRM Contact id, the Agentic Memory owner; Data 360 resolves it to her Unified Individual (AM01) inside GetContext. Claude, OpenAI, and Agentforce share one memory registration, A2ALab_Memory_Case, and the same governed xid (platform identity stays in the execution trace, not in memory partitions, D105); remembered customer context and each run's fresh Agentforce CRM contribution stay visibly distinct.
 
 ```mermaid
 flowchart LR
-    USER["Verified lab persona"] -->|"environment-only mapping"| PROFILE["Unified Individual AM01<br/>Maya Chen"]
+    USER["Verified lab persona"] -->|"environment-only mapping<br/>(A2ALAB_MEMORY_CUSTOMER_MAP)"| OWNER["CRM Contact id<br/>Maya Chen · memory owner (D117)"]
     USER --> C["Claude customer-memory run"]
-    C -->|"A2ALab_Memory_Case · xid=Maya<br/>write + close"| MEM[("Data 360 Agentic Memory")]
+    C -->|"A2ALab_Memory_Case · xid=Contact id<br/>write + close"| MEM[("Data 360 Agentic Memory")]
     USER --> O["OpenAI customer-memory run"]
-    MEM -->|"A2ALab_Memory_Case · same xid<br/>GetContext"| O
+    MEM -->|"A2ALab_Memory_Case · same xid<br/>GetContext + Customer360 graph"| O
+    USER --> AFA["Agentforce customer-memory run"]
+    AFA -->|"before_reasoning · Apex → bridge<br/>user-side write"| MEM
+    MEM -->|"same xid + D107 generation<br/>GetContext"| AFA
+    MEM -.->|"identity link"| PROFILE["Unified Individual AM01<br/>profile DMO + real-time graph (D117/D118)"]
     C -->|"fresh CRM context"| AF["Agentforce"]
     O -->|"fresh CRM context"| AF
 ```
@@ -654,11 +662,11 @@ What actually stabilized the cell was making the tool call SUCCEED — a use-the
 
 **What the lab showed:** The lab ran one shared Salesforce External Client App for every caller — two agent runtimes, a protocol shim, the observability harvest — and its grant (`api, refresh_token, chatbot_api, sfap_api`) looked like sloppy over-permissioning. Auditing it caller by caller showed why trimming fails: the grant was the UNION of four callers' needs, so every scope was load-bearing for somebody. `refresh_token` was genuinely dead and dropped for free, but `api` was needed by exactly one caller (the harvest reading Data Cloud DMOs). The fix was not a shorter list but four apps — three agent callers holding only `chatbot_api, sfap_api` and the harvest holding `api` alone — verified from the org by `scripts/identity_preflight.py`, which is a positive check (each identity sufficient, not proven minimal).
 
-One shared app had also made every caller look like one integration user in the org's audit trail — the same modelling error as an observability failure. The split itself was cheap (deployable metadata, no code, each seam already had its own secrets store), but an undocumented prerequisite cost a day: every new app authenticated and every Agent API call 404'd, because a hand-built External Client App must also enable JWT-based access tokens (`isNamedUserJwtEnabled`) — a flag absent from the scope list, invisible in login history, and not what a 404 points at. Turning it on fixed it with the least-privilege scopes untouched.
+One shared app had also made every caller look like one integration user in the org's audit trail — the same modelling error as an observability failure. The split itself was cheap (deployable metadata, no code, each seam already had its own secrets store), but an undocumented prerequisite cost a day: every new app authenticated and every Agent API call 404'd, because a hand-built External Client App must also enable JWT-based access tokens (`isNamedUserJwtEnabled`) — a flag absent from the scope list, invisible in login history, and not what a 404 points at. Turning it on fixed it with the least-privilege scopes untouched. D123 extends the a2a_lab_openai caller to the Agents API lab client in the console for ask_agentforce; that client still uses the dedicated OpenAI ECA rather than the shared a2a_lab_app identity.
 
 **Advisor take:** When a shared integration app's scope list looks bloated, don't start by trimming it — enumerate the callers behind it first. A union grant is the arithmetic of shared identity, and you cannot shrink it without splitting the identity, because every scope on it is genuinely needed by someone. Budget the split as the real remediation: one app per caller, each scoped to what that caller actually calls. You get least privilege and per-caller attribution from the same change — and the attribution is often the part the auditors were really asking for.
 
-**Who authenticates as what** — Every hosted seam loads its credentials from its own Secrets Manager secret (F1/D39), so runtime configs carry only a secret ARN. The callers with a dedicated job present a per-caller External Client App (F6/D37): claude, openai, shim, obs, tab_embed, and the memory ECA via JWT-bearer (D83/D91). The bridge, faces, briefs and console still also hold the shared a2a_lab_app pair.
+**Who authenticates as what** — AWS-hosted seams generally load credentials from their Secrets Manager secrets (F1/D39), except the obs MCP bearer token in Lambda env; Heroku, Agent Engine and Foundry use their platform configuration or connection credentials (plan/09 L4). Dedicated callers present per-caller External Client Apps (F6/D37): claude, openai, shim, obs, tab_embed, af_a2a (client credentials, D106/D109), and the memory ECA via JWT-bearer (D83/D91), which also signs the console's POS ingest until a dedicated a2a_lab_pos exists (WS32 item 11, D118). The Agents API lab client in the console reuses a2a_lab_openai for ask_agentforce (D123). The bridge's /memory/turn verb is live for the Customer Memory Agentforce registration (D121). The console, faces, AgentCore runtimes and Agent Engine hold af_a2a for native inbound A2A; faces uses ask_agentforce_a2a_native. The bridge, faces, briefs and console still also hold the shared a2a_lab_app pair.
 
 ```mermaid
 flowchart LR
@@ -688,14 +696,18 @@ flowchart LR
 
     SC -- "a2a_lab_claude<br/>chatbot_api, sfap_api" --> AAPI["Agentforce<br/>Agent API"]
     SO -- "a2a_lab_openai<br/>chatbot_api, sfap_api" --> AAPI
+    SCON -- "a2a_lab_openai<br/>Agents API ask_agentforce (D123)" --> AAPI
     SS -- "a2a_lab_shim<br/>chatbot_api, sfap_api" --> AAPI
     SH -- "a2a_lab_obs<br/>api" --> DMO[("Data Cloud DMOs")]
     SCON -- "a2a_lab_tab_embed<br/>web via JWT-bearer (frontdoor, WS19)" --> TAB["Tableau Next<br/>embed session"]
     SCON -- "a2a_lab_obs<br/>api" --> DMO
     SB -- "a2a_lab_app (shared)" --> AAPI
-    SB -- "a2a_lab_memory<br/>JWT-bearer, run-as user (D83)" --> MEM["Data 360 Agentic Memory<br/>/memory/turn"]
+    SB -- "a2a_lab_memory<br/>JWT-bearer, run-as user (D83)<br/>POST /memory/turn: live customer memory (D121)" --> MEM["Data 360 Agentic Memory<br/>/api/v1/agentic/*"]
     SF -- "a2a_lab_memory<br/>aid + customer xid (D91/D104)" --> MEM
     SCON -- "a2a_lab_memory<br/>case preflight + seed/recall (D102)" --> MEM
+    SCON -- "a2a_lab_memory (until a2a_lab_pos, WS32 item 11)<br/>Ingestion API A2ALab_POS · ring up a purchase (D118)" --> POS[("Data 360<br/>A2ALab_POS_Order")]
+    SCON -- "a2a_lab_af_a2a<br/>client credentials · extended /v1/card (D106/D109)" --> AFN["Agentforce native<br/>inbound A2A (pilot)"]
+    SF -- "a2a_lab_af_a2a<br/>client credentials · ask_agentforce_a2a_native (D106/D109)" --> AFN
     SBR -- "a2a_lab_app (shared)<br/>writes A2ALab_Account_Brief__c" --> SFORG[("Salesforce org")]
 ```
 

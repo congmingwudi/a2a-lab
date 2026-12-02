@@ -99,7 +99,7 @@ Anything in `.env` that a hosted seam uses — `ANTHROPIC_API_KEY`,
 ```sh
 # .env, then:
 uv run python scripts/env_sync.py push
-# then re-run the deploy for EVERY seam that carries it (--skip-build is fine):
+# then re-run the deploy for each affected ECS seam (--skip-build is fine):
 deploy/console/deploy_console.sh --skip-build
 deploy/faces/deploy_faces.sh     --skip-build
 deploy/briefs/deploy_briefs.sh
@@ -107,11 +107,24 @@ deploy/bridge/deploy_bridge.sh   --skip-build
 ```
 
 **Which seams carry which credential is not obvious**, and getting it wrong
-leaves one container on the old value. The authority is the `keys = [...]` list
-at the top of each deploy script. `A2ALAB_TOKEN` is in all four; the Salesforce
-pair is in console, faces, briefs and bridge; `ANTHROPIC_API_KEY` is in all four
-(console, faces, briefs and bridge — the bridge carries it too,
-`deploy/bridge/deploy_bridge.sh`).
+leaves one runtime on the old value. Check the credential list or mapping in
+each deploy script and rerun only the affected carriers. The four ECS scripts
+above carry `A2ALAB_TOKEN`, the shared Salesforce pair and
+`ANTHROPIC_API_KEY`. Other carriers are:
+
+| Carrier | Deploy entry point | Relevant credentials |
+|---|---|---|
+| Agentforce shim | `deploy/shim/deploy_shim.sh` | `A2ALAB_TOKEN`, Salesforce client pair (or shim-specific overrides) |
+| Fan-out MCP | `deploy/fanout/deploy_fanout.sh` | Target auth, including the lab token and Salesforce pair |
+| AgentCore runtimes | `deploy/agentcore/deploy.sh <claude\|openai\|strands>` | Model keys where used, Salesforce pair, `A2ALAB_TOKEN` mapped to `AF_SHIM_TOKEN` |
+| Vertex AI Agent Engine | `deploy/adk/deploy_adk.py` | Salesforce pair and `A2ALAB_TOKEN` mapped to `AF_SHIM_TOKEN` |
+| Heroku LangGraph | `deploy/heroku/deploy_langgraph.sh` | `ANTHROPIC_API_KEY`, `A2ALAB_TOKEN`, Salesforce pair |
+| Obs harvest | `deploy/obs/deploy_harvest.sh` | Salesforce obs caller pair and other provider credentials in the harvest secret |
+
+Rotate platform-held credentials too: the Foundry RemoteA2A connection stores
+`x-lab-token` as a CustomKeys credential, provisioned by
+`deploy/foundry/provision_foundry.py`. A Secrets Manager push alone does not
+update Heroku config vars, Agent Engine env vars or the Foundry connection.
 
 **A credential that is excluded from the task definition but not added to that
 list is simply deleted.** That is how the hosted console ended up with no
