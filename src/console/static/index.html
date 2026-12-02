@@ -3085,11 +3085,13 @@ const logoSvg = key => PLATFORM_LOGOS[key] || "";
 // warm-up shim remains a local AWS override because it is an endpoint role.
 const PLATFORM_MARK = {
   claude: "anthropic", agentforce: "salesforce", openai: "openai",
+  "openai-agents-api": "openai",
   adk: "gcloud", foundry: "microsoft", strands: "aws",
   langgraph: "langgraph", guide: "aws", mulesoft: null,
 };
 const PLATFORM_LABEL = {
   claude: "Anthropic Claude", agentforce: "Salesforce Agentforce", openai: "OpenAI",
+  "openai-agents-api": "OpenAI Agents API",
   adk: "Google ADK", foundry: "Microsoft Foundry", strands: "AWS Strands",
   langgraph: "LangGraph", guide: "AWS-hosted Lab Guide", mulesoft: "MuleSoft",
 };
@@ -4026,7 +4028,7 @@ permission prompt, so a tool evaluated as "ask" stalls the session indefinitely 
 ### What it analyses, and where the brief lands
 
 The harvested execution logs in \`lab.obs_sessions\` and \`lab.obs_events\` — sessions, turns, tool calls,
-token usage and errors from all seven agent platforms harvested by the default sweep (Agentforce, Claude, OpenAI, ADK, Foundry, Strands and, since D77, LangGraph via LangSmith; the coding-agent and infra sources are not platform columns). This is the telemetry of what the **experiments** did.
+token usage and errors from the agent platform sources in the default sweep (Agentforce, Claude, OpenAI SDK/Responses, OpenAI Agents API, ADK, Foundry, Strands and LangGraph via LangSmith; the coding-agent and infra sources are not platform columns). The Agents API source reports blocked until its read-only key and agent are configured (D123). This is the telemetry of what the **experiments** did.
 
 Briefs are written to \`lab.obs_briefs\` with \`kind='observability'\`. The cost sentinel writes to the same
 table with a different kind; each tab shows only its own.
@@ -4061,7 +4063,8 @@ on Aurora Postgres, which is the source of truth for everything on this page (D4
 
 - **Salesforce Agentforce** — SOQL over the Session Tracing DMOs: sessions, turns, planner and action steps
 - **Anthropic Managed Agents** — sessions plus full per-session event streams
-- **OpenAI** — stored responses, fetched by id (there is no list-executions API)
+- **OpenAI Agents SDK / Responses** — stored responses, fetched by captured id; this SDK path has no trace read API (D24)
+- **OpenAI Agents API** — saved-agent sessions, items, turns, nullable usage, and per-session OTLP trace export (D123/WS35); trace export may be pending or forbidden
 - **Google Agent Engine** — Cloud Logging entries and Cloud Monitoring meters
 - **Microsoft Foundry** — KQL over App Insights \`gen_ai\` spans
 - **AWS Strands (Bedrock AgentCore)** — AWS/Bedrock CloudWatch meters (Input/OutputTokenCount, Invocations, InvocationLatency) plus the AgentCore runtime access log; one session per deployed runtime (D67)
@@ -4072,8 +4075,8 @@ on Aurora Postgres, which is the source of truth for everything on this page (D4
 ### What limits what you see here
 
 plan/05-observability.md holds the honest matrix of what each platform's API actually exposes, and two
-entries shape this dashboard more than the rest. **OpenAI** has no list-executions API, so its rows exist
-only for responses the lab captured an id for at emit time. **Agent Engine** has no session read API on the
+entries shape this dashboard more than the rest. **OpenAI Agents SDK / Responses** has no list-executions API, so its rows exist
+only for responses the lab captured an id for at emit time. OpenAI **Agents API** sessions are discoverable by saved agent ID, and export traces per session when entitled (D123). **Agent Engine** has no session read API on the
 preview A2A surface at all, so its honest shape is one session per deployed engine with log entries as
 events, rather than one session per turn.
 
@@ -4878,7 +4881,7 @@ function obsDashboardHtml() {
     <h3>Coverage — what each platform lets us pull
       <span class="obs-updated" style="float:right">last updated ${newest ? fmtWhen(newest) : "never — run a harvest"}</span></h3>
     <div class="desc"><span class="stat">Harvest-and-cache: logs are pulled from each platform's API into the
-      local store (CMA events die with their session; Data Cloud queries cost credits; OpenAI has no read API).
+      local store (CMA events die with their session; Data Cloud queries cost credits; OpenAI Agents SDK traces have no read API).
       The gaps below are findings, not TODOs — this is the honest matrix from plan/05-observability.md, live.</span></div>
     <div class="obs-grid">
       ${Object.keys(caps).map(p => {
@@ -6165,7 +6168,30 @@ function fanoutControlsDetailHtml(s) {
       <p class="desc-note">The default Rotterdam situation needs all three units, so a gated run of it should
         skip nothing; type a narrower situation (a single invoice dispute, a customer asking for a delivery
         date) to see a skip. The measured comparison across a labelled set of situations is
-        <code>scripts/jev_gate_eval.py</code>; method and caveats in plan/17-jev-system-one.md.</p>` : "";
+        <code>scripts/jev_gate_eval.py</code>; method and caveats in plan/17-jev-system-one.md.</p>
+      <h6>OpenAI Decisions — compare the same unit choices (D125)</h6>
+      <p class="desc-note">The <a href="https://developers.openai.com/api/docs/guides/decisions"
+        target="_blank" rel="noopener noreferrer">Decisions API</a> answers bounded questions about an input.
+        For this experiment, one <code>POST /v1/decisions</code> sends the situation and three named
+        <code>predicate</code> questions built from the same Logistics, Commercial / Legal, and Customer
+        operations remits as the Jev gate. The supported model is <code>gpt-6-luna</code>. Each answer
+        supplies a probability that the unit is needed; the lab applies the same dispatch ≥0.9 /
+        skip ≤0.1 bands, with uncertain units dispatched.</p>
+      <p class="desc-note">Run <code>uv run python scripts/jev_gate_eval.py --compare decisions</code>
+        to score Jev and Decisions on the same 14 author-labelled situations, or use
+        <code>--provider decisions</code> to try Decisions alone. Set <code>OPENAI_API_KEY</code> locally.
+        The script records each call as an <code>openai-decisions</code> trace hop and reports recall,
+        wrong skips, legs saved, Brier score, latency and token usage. A missing or refused answer is
+        excluded from scoring for that situation and reported as a failure, and every candidate is then
+        scored only on the situations all candidates answered. This is an evaluation path:
+        the Run tab's live gate radio still offers Jev, and the Decisions calls do not dispatch agents.
+        The labels measure agreement with their author, not incident ground truth; see WS26 and
+        plan/17-jev-system-one.md.</p>
+      <p class="desc-note"><b>Measured 2026-12-01 (D125):</b> both services answered all 14 labelled
+        situations. Decisions saved 33% of specialist calls versus Jev's 12%, but it wrongly skipped
+        Customer operations for the supplier-insolvency situation (p=0.03); Jev made no wrong skips.
+        The trace and full metrics are in plan/03-results.md. That coverage miss is why Decisions
+        remains a comparison candidate rather than a live gate option.</p>` : "";
   return `
     <div class="flow">
       <h3>Run controls — the fan-out choices</h3>
@@ -6873,7 +6899,7 @@ const OBS_HARVEST_DIAGRAM = `flowchart TB
   subgraph SRC["Each platform's own interior record"]
     AF["Agentforce<br/>Data Cloud session-tracing DMOs (SOQL)"]
     CL["Claude Managed Agents<br/>sessions + per-session events"]
-    OA["OpenAI<br/>stored responses, by id only"]
+    OA["OpenAI<br/>SDK: stored responses by id<br/>Agents API: sessions + OTLP traces (D123)"]
     GG["Vertex AI Agent Engine<br/>Cloud Logging + Monitoring meters"]
     FD["Microsoft Foundry<br/>App Insights gen_ai spans (KQL)"]
     ST["AWS Strands<br/>AWS/Bedrock meters + AgentCore access log (D67)"]
@@ -9554,6 +9580,7 @@ function credLogoKey(c) {
   if (/entra|azure|foundry|microsoft|graph/.test(s)) return "microsoft";
   if (/\bgcp\b|google|gcloud|vertex/.test(s)) return "gcloud";
   if (/cloudflare/.test(s)) return "cloudflare";
+  if (/openai/.test(s)) return "openai";
   // Everything the lab measures otherwise lives in AWS: IAM/ACM/CloudWatch
   // credentials, the ALB TLS cert, and the lab's own JWT/shared-token secrets
   // that ride Secrets Manager.
@@ -9586,13 +9613,13 @@ function credsReportHtml() {
 
     <div class="creds-split">
       <div class="creds-table">
-        <h3>Measured</h3>
+        <h3>Expiry status</h3>
         <div class="tbl-card"><div class="tbl-scroll">
           <table class="obs-table"><thead><tr><th>credential</th><th class="num">time left</th></tr></thead>
           <tbody>${rows}</tbody></table>
         </div></div>
         ${expiryData.error ? `<p class="hint">${esc(expiryData.error)}</p>` : `
-        <p class="hint"><b>measured</b> came from the provider; <b>declared</b> is a date recorded
+        <p class="hint"><b>measured</b> came from the provider; <b>declared</b> is an expiry state recorded
         by hand in <code>config/credentials.yaml</code>. Refresh outside the console with
         <code>scripts/expiry_report.py</code>.</p>`}
       </div>

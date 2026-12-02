@@ -3326,3 +3326,28 @@ redeployed the Conversation kit into `default` every 30 min since 2026-11-10 ~22
 failures so far: 37 × `component is in error state: 'sfm_AgenticConversation'`, then 193 ×
 `That data graph name is already taken`, still running on 11-15. That loop is why
 `default/AgenticConversation` is in ERROR. Both findings were posted to SR-01 on 2026-11-15.
+
+## 2026-12-01 — WS35 OpenAI Agents API ↔ Agentforce live pair (D123/D124)
+
+The saved OpenAI `gpt-6-astra` agent and dedicated Agentforce twin were live in
+the lab org. This is a managed-agent comparison with the existing SDK pair;
+`gpt-5-mini` was rejected by the Agents API, so model differs too.
+
+| Probe | Observed result |
+|---|---|
+| Direct OpenAI → Agentforce account lookup | 23.1 s; Acme Corp CRM facts attributed to Agentforce, no write |
+| Agentforce → OpenAI outside-in research | 44.6 s total; remote action 31.8 s; synthetic demo research labeled |
+| Agentforce Case create → update | Queue-owned Case shared back to requesting user; update succeeded with user-mode DML |
+| OpenAI → Agentforce Case create → update | Case number returned; High priority and Working status confirmed by Salesforce readback |
+| Multi-turn client regression | Prior answer initially returned during idle-to-new-turn gap; after turn-ID correlation, update answer arrived in 14.4 s |
+| Hosted console forward run | 23.9 s; attributed CRM facts through the saved agent |
+| Hosted console reverse run | 46.8 s; CRM and synthetic external context separately labeled |
+| Hosted forward same-session follow-up | 18.1 s then 14.4 s; second answer matched second prompt |
+
+The reverse action stayed within its budget in this one cold published-agent
+probe. The read-only Agents API harvest key is not yet configured, so these are
+live execution results, not hosted observability coverage results. The separate
+local trace-export probe harvested one session, five events, and two spans.
+The Salesforce identity preflight passed every configured caller. The hosted
+harvest Lambda returned HTTP 200, with the Agents API source explicitly
+`blocked` and coverage unknown until its read-only key is supplied.

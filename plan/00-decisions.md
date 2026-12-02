@@ -5641,3 +5641,49 @@ critique's finding numbers:
   to `plan/07-workstreams.md`.
 
 **Status.** DECIDED 2026-12-01. Handoff batch: `openai-agents-api-pair`.
+
+## 2026-12-01 — D124: Case write actions for the WS35 Agentforce twin
+
+**Context.** D123 item 6 scoped the new Agentforce twin to read-only behavior.
+The user approved the initial Agent Spec, then clarified that the twin should
+also support Case creation and updates for other prompts and scenarios.
+
+**Decision.** Amend D123 item 6 for the WS35 twin: reuse
+`A2ALabCreateFollowUpCase` and add a user-mode `A2ALabUpdateCase` action.
+Route writes only from an explicit request in the current user turn. Update
+requires a specific Case identifier and permits only Subject, Description,
+Priority, or Status fields named in that request. Keep the delegated-call guard
+and CRM/external attribution from D123. The updated Agent Spec is
+`build-notes/codex/openai-agents-api-agent-spec.md`.
+
+**Consequence.** Validate create and update actions, including permission and
+ambiguous-target failures, before activating the twin. The Case write path is
+available to future scenarios without treating recalled context as write
+authorization.
+
+**Status.** DECIDED 2026-12-01. Handoff batch: `openai-agents-api-pair`.
+
+## 2026-12-01 — D125: Compare OpenAI Decisions with Jev on supplier-disruption unit routing
+
+**Context.** WS26 already has a three-question Jev gate and 14 author-labelled
+supplier-disruption situations. The new OpenAI Decisions API returns named,
+typed predicate probabilities from one request, making the existing gate eval
+a direct, bounded comparison. The user requested an example and a Details-pane
+explanation.
+
+**Decision.** Add OpenAI Decisions as an evaluation candidate in
+`scripts/jev_gate_eval.py`, using the existing per-unit questions, bands,
+labels and metrics. Give it a standalone mode so a TypeSafe key is not required.
+Record each call as a trace hop. Treat refusals and incomplete or invalid
+answers as failed situations, never as zero probability. Explain the request,
+thresholds and evaluation-only scope in the Supplier Disruption Details pane.
+The live gate radio stays Jev until a measured comparison supports another
+decision. See `plan/17-jev-system-one.md`.
+
+**Consequences.** The comparison needs `OPENAI_API_KEY` locally and makes one
+Decisions API call per situation, with no specialist fan-out. Its labels measure
+agreement with their author, not incident ground truth. No hosted deployment,
+task secret, or Dockerfile change is needed for the local evaluation; the new
+Details copy requires a full console image rebuild when published.
+
+**Status.** DECIDED 2026-12-01; local implementation under WS26 item 11.

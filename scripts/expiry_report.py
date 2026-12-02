@@ -61,6 +61,8 @@ def _parse(ts: str | dt.date | dt.datetime | None) -> dt.datetime | None:
     if isinstance(ts, dt.date):
         return dt.datetime(ts.year, ts.month, ts.day, tzinfo=dt.timezone.utc)
     ts = ts.strip().replace("Z", "+00:00")
+    if ts.lower() == "never":
+        return NEVER_AFTER
     try:
         parsed = dt.datetime.fromisoformat(ts)
     except ValueError:
@@ -501,10 +503,11 @@ def acm_certificates() -> list[dict]:
 
 
 def declared(path: Path) -> list[dict]:
-    """Credentials no API will tell us about, asserted in config with a date.
+    """Credentials no API will tell us about, asserted in config.
 
     Marked `source: declared` on purpose — an asserted expiry is a note someone
-    wrote, and the report should never let it pass for a measurement.
+    wrote, and the report should never let it pass for a measurement. An
+    explicit `expires: never` represents a key with no configured expiration.
     """
     if not path.exists():
         return []

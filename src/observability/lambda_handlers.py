@@ -30,6 +30,7 @@ def handler(event, context):  # noqa: ARG001 - AWS signature
     )
     from observability.langgraph_source import LangGraphSource
     from observability.openai_source import OpenAISource
+    from observability.openai_agents_source import OpenAIAgentsSource
     from observability.pg import PgObsStore
     from observability.salesforce_source import SalesforceSource
     from observability.strands_source import StrandsSource
@@ -38,6 +39,7 @@ def handler(event, context):  # noqa: ARG001 - AWS signature
         "claude": AnthropicSource,
         "salesforce": SalesforceSource,
         "openai": OpenAISource,
+        "openai-agents-api": OpenAIAgentsSource,
         # WS9 build telemetry — reads CloudWatch in this same account, so the
         # Lambda's execution role needs cloudwatch:GetMetricData +
         # cloudwatch:ListMetrics (the documented pair for the PromQL

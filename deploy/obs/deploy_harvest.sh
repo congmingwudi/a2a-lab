@@ -116,6 +116,10 @@ if os.environ.get("SF_MY_DOMAIN"):
 # here now so the hosted coverage panel can tell "nothing to pull" apart from
 # "we never asked".
 for key in (
+    # Dedicated read-only key when provisioned; absent means the Agents API
+    # source reports blocked rather than silently borrowing the runtime key.
+    "OPENAI_AGENTS_API_HARVEST_KEY",
+    "OPENAI_AGENTS_API_AGENT_ID",
     "GOOGLE_CLOUD_PROJECT",       # adk: Cloud Logging + Monitoring
     "ADK_AGENT_ENGINE_ID",
     "AZURE_LOGS_WORKSPACE_ID",    # foundry: App Insights via Azure Monitor

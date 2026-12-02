@@ -150,8 +150,9 @@ interop.
   ship with Data Cloud licensing, the query runtime only materializes once
   Session Tracing/audit collection is enabled in Setup (enabled during the
   same run: queries went live in ~10 min and the first pull delivered 3
-  sessions / 9 interaction events). OpenAI: nothing to pull by design
-  (traces write-only). The coverage panel renders each platform's live
+  sessions / 9 interaction events). At this historical run, OpenAI's Agents
+  SDK traces had no read API; D123 adds a separate Agents API session/OTLP
+  source, with live export entitlement still unverified. The coverage panel renders each platform's live
   harvest state.
 - Anti-pattern remediation pass (D37, 2026-07-24): all eight self-audited
   debts shipped (F1 hosted credentials → Secrets Manager, F2 trace
@@ -221,8 +222,8 @@ interop.
   any tier its artifact no longer backs. Observability harvest state reads the
   same way: a platform's logs are `native` (its own read API, e.g. Agentforce
   Session Tracing), `via-shim` (captured at a seam the lab inserted, e.g. the
-  A2A wiretap), or `blocked` (write-only, no read path — OpenAI's trace
-  dashboard). This is a **vocabulary, not a standard**: it is smaller and more
+  A2A wiretap), or `blocked` (write-only, no read path — OpenAI's Agents SDK trace
+  dashboard; the managed Agents API has a separate export in D123). This is a **vocabulary, not a standard**: it is smaller and more
   defensible than a "provenance schema" precisely because it is borrowed
   phrasing applied consistently, not a spec the lab claims others should
   implement. The move is the same trust-under-pressure one the cost sentinel

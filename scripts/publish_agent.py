@@ -87,8 +87,10 @@ def restore(used: dict[str, str], keep: set[Path] = frozenset()) -> list[Path]:
 
 
 def sf(*args: str) -> None:
-    print("  sf " + " ".join(args), flush=True)
-    rc = subprocess.run(["sf", *args], cwd=ROOT / "salesforce").returncode
+    prefix_length = 2 if args[:2] == ("agent", "activate") else 3
+    command = ["sf", *args[:prefix_length], "--json", *args[prefix_length:]]
+    print("  " + " ".join(command), flush=True)
+    rc = subprocess.run(command, cwd=ROOT / "salesforce").returncode
     if rc:
         raise SystemExit(f"sf {args[0]} {args[1]} failed (exit {rc})")
 

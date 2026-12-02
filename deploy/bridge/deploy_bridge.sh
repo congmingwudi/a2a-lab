@@ -67,6 +67,7 @@ import json, os
 keys = [
     "BRIDGE_TOKEN", "A2ALAB_TOKEN",
     "SF_CLIENT_ID", "SF_CLIENT_SECRET",
+    "SF_CLIENT_ID_OPENAI", "SF_CLIENT_SECRET_OPENAI",
     # The _OBS connected app is a SECOND credential pair (D37/F6, per-caller
     # identity). It postdates this list, so it rode the task definition in
     # cleartext from the first hosted bridge until D48 — the exact exposure
@@ -74,6 +75,7 @@ keys = [
     "SF_CLIENT_ID_OBS", "SF_CLIENT_SECRET_OBS",
     "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET",
     "ANTHROPIC_API_KEY",
+    "OPENAI_AGENTS_API_KEY",  # D123 dedicated managed-session runtime key
     "A2ALAB_FANOUT_MCP_TOKEN",   # bearer for the remote fan-out server (D41)
     # plan/18 Phase 2 (D83): /memory/turn signs as the memory ECA's run-as
     # user. JWT-bearer, so no secret exists; the signing key rides as PEM text.
@@ -246,10 +248,12 @@ for path in pathlib.Path("src").rglob("*.py"):
 # back into the config it took them out of.
 SECRETS = {"BRIDGE_TOKEN", "A2ALAB_TOKEN", "SF_CLIENT_ID", "SF_CLIENT_SECRET",
            "SF_CLIENT_ID_OBS", "SF_CLIENT_SECRET_OBS",
+           "SF_CLIENT_ID_OPENAI", "SF_CLIENT_SECRET_OPENAI",
            "SF_CLIENT_ID_MEMORY", "SF_MEMORY_RUNAS_USER",
            "A2ALAB_MEMORY_CUSTOMER_MAP",
            "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET",
-           "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "A2ALAB_FANOUT_MCP_TOKEN"}
+           "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_AGENTS_API_KEY",
+           "A2ALAB_FANOUT_MCP_TOKEN"}
 
 
 def is_secret(name):

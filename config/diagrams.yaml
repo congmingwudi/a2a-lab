@@ -16,7 +16,7 @@ diagrams:
   - id: identity-and-secrets
     title: "Who authenticates as what"
     caption: >
-      Every hosted seam loads its credentials from its own Secrets Manager secret (F1/D39), so runtime configs carry only a secret ARN. The callers with a dedicated job present a per-caller External Client App (F6/D37): claude, openai, shim, obs, tab_embed, af_a2a (client credentials, D106/D109), and the memory ECA via JWT-bearer (D83/D91), which also signs the console's POS ingest until a dedicated a2a_lab_pos exists (WS32 item 11, D118). The bridge still holds the memory ECA for its /memory/turn verb, which has had no caller since the Concierge registration was retired 2026-11-03 (D83). The bridge, faces, briefs and console still also hold the shared a2a_lab_app pair.
+      Every hosted seam loads its credentials from its own Secrets Manager secret (F1/D39), so runtime configs carry only a secret ARN. The callers with a dedicated job present a per-caller External Client App (F6/D37): claude, openai, shim, obs, tab_embed, af_a2a (client credentials, D106/D109), and the memory ECA via JWT-bearer (D83/D91), which also signs the console's POS ingest until a dedicated a2a_lab_pos exists (WS32 item 11, D118). The Agents API lab client in the console reuses a2a_lab_openai for ask_agentforce (D123). The bridge still holds the memory ECA for its /memory/turn verb, which has had no caller since the Concierge registration was retired 2026-11-03 (D83). The bridge, faces, briefs and console still also hold the shared a2a_lab_app pair.
     insights: [least-privilege-is-identity, credential-locality]
     readme: true
     mermaid: |
@@ -47,6 +47,7 @@ diagrams:
 
           SC -- "a2a_lab_claude<br/>chatbot_api, sfap_api" --> AAPI["Agentforce<br/>Agent API"]
           SO -- "a2a_lab_openai<br/>chatbot_api, sfap_api" --> AAPI
+          SCON -- "a2a_lab_openai<br/>Agents API ask_agentforce (D123)" --> AAPI
           SS -- "a2a_lab_shim<br/>chatbot_api, sfap_api" --> AAPI
           SH -- "a2a_lab_obs<br/>api" --> DMO[("Data Cloud DMOs")]
           SCON -- "a2a_lab_tab_embed<br/>web via JWT-bearer (frontdoor, WS19)" --> TAB["Tableau Next<br/>embed session"]

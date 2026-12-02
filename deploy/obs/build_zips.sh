@@ -41,7 +41,7 @@ echo '"""packaging shim (deploy/obs/build_zips.sh)"""' > "$DIST/mcp/interop/__in
 # because their client libraries were never in this bundle.
 uv pip install --target "$DIST/harvest" \
   --python-platform aarch64-manylinux2014 --python-version 3.12 \
-  --only-binary :all: anthropic httpx google-auth azure-identity azure-monitor-query -q
+  --only-binary :all: anthropic httpx openai==3.61.0 google-auth azure-identity azure-monitor-query -q
 cp -R src/observability "$DIST/harvest/observability"
 rm -f "$DIST/harvest/observability/analyst.py"
 mkdir -p "$DIST/harvest/interop"

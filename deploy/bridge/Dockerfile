@@ -36,7 +36,7 @@ RUN uv sync --frozen --no-install-project --no-dev --extra aws
 #                      AWS->GCP federation this task uses instead of a key
 # Missing either is a ModuleNotFoundError at REQUEST time, not at start: the
 # container boots healthy and only that one route 500s.
-RUN uv pip install "azure-identity>=1.25.3" "google-auth>=2.35"
+RUN uv pip install "azure-identity>=1.25.3" "google-auth>=2.35" "openai==3.61.0"
 
 COPY src ./src
 COPY config ./config

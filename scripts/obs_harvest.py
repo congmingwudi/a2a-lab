@@ -26,6 +26,7 @@ from observability.foundry_source import FoundrySource
 from observability.infra_source import AwsInfraSource, AzureInfraSource, GcpInfraSource
 from observability.langgraph_source import LangGraphSource
 from observability.openai_source import OpenAISource
+from observability.openai_agents_source import OpenAIAgentsSource
 from observability.salesforce_otel_source import SalesforceOtelSource
 from observability.salesforce_source import SalesforceSource
 from observability.strands_source import StrandsSource
@@ -41,6 +42,7 @@ PLATFORM_SOURCES = {
     "claude": AnthropicSource,
     "salesforce": SalesforceSource,
     "openai": OpenAISource,
+    "openai-agents-api": OpenAIAgentsSource,
     "adk": AdkSource,
     "foundry": FoundrySource,
     "strands": StrandsSource,

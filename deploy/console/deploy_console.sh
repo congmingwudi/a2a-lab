@@ -76,7 +76,9 @@ keys = [
     "A2ALAB_TOKEN",          # the console's own service token
     "ANTHROPIC_API_KEY",     # the Lab Guide answers in-process
     "OPENAI_API_KEY",
+    "OPENAI_AGENTS_API_KEY",  # D123 dedicated managed-session runtime key
     "SF_CLIENT_ID", "SF_CLIENT_SECRET",
+    "SF_CLIENT_ID_OPENAI", "SF_CLIENT_SECRET_OPENAI",
     "SF_MEMORY_AGENT_ID",  # D121 dedicated Agentforce memory BotDefinition
     # The _OBS connected app is a SECOND credential pair (D37/F6, per-caller
     # identity) and was missed on the first run: both landed in plaintext on
@@ -326,6 +328,7 @@ for path in pathlib.Path("src").rglob("*.py"):
 SECRETS = {"A2ALAB_TOKEN", "BRIDGE_TOKEN", "SF_CLIENT_ID", "SF_CLIENT_SECRET",
            "SF_MEMORY_AGENT_ID",
            "SF_CLIENT_ID_OBS", "SF_CLIENT_SECRET_OBS",
+           "SF_CLIENT_ID_OPENAI", "SF_CLIENT_SECRET_OPENAI",
            # The embed consumer key (JWT `iss`) is kept off the plain task def
            # like the other SF_CLIENT_ID*; the signing key (…JWT_KEY) is caught
            # by the KEY-name rule; the run-as username is not secret-shaped and
@@ -338,7 +341,8 @@ SECRETS = {"A2ALAB_TOKEN", "BRIDGE_TOKEN", "SF_CLIENT_ID", "SF_CLIENT_SECRET",
            # 2026-11-11: live on a2alab-console:160).
            "A2ALAB_MEMORY_CUSTOMER_MAP",
            "AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET",
-           "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "A2ALAB_FANOUT_MCP_TOKEN"}
+           "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENAI_AGENTS_API_KEY",
+           "A2ALAB_FANOUT_MCP_TOKEN"}
 
 
 def is_secret(name):

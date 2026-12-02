@@ -424,6 +424,7 @@ def test_d99_platform_identity_contract_and_shared_renderers():
         "claude": "anthropic",
         "agentforce": "salesforce",
         "openai": "openai",
+        "openai-agents-api": "openai",
         "adk": "gcloud",
         "foundry": "microsoft",
         "strands": "aws",
@@ -435,7 +436,8 @@ def test_d99_platform_identity_contract_and_shared_renderers():
     mark_block = html.split("const PLATFORM_MARK = {", 1)[1].split("};", 1)[0]
     for platform, mark in expected_marks.items():
         value = "null" if mark is None else f'"{mark}"'
-        assert f"{platform}: {value}" in mark_block
+        key = f'"{platform}"' if "-" in platform else platform
+        assert f"{key}: {value}" in mark_block
 
     declared = {item["platform"] for item in scenarios["account-brief-async"]["title_identity"]}
     declared.update(scenarios["supplier-disruption-cma"]["fanout_platforms"])
@@ -1116,6 +1118,8 @@ def test_customer_memory_experiments_are_a_three_platform_seeded_set(tmp_path, m
     assert "function memoryModeFor(key, exp)" in html
     assert 'exp && exp.default_memory === "on" ? "on" : "off"' in html
     assert "memoryRowHtml(key, exp)" in html
+
+
     assert "(overrides && overrides.memory) || memoryModeFor(key, spec)" in html
     assert "memory-evidence-lines" in html
     assert "memory-evidence-line" in html
@@ -1197,6 +1201,25 @@ def test_customer_memory_experiments_are_a_three_platform_seeded_set(tmp_path, m
     guide_source = corpus.read_doc("config/scenarios.yaml")
     assert "registration × server-resolved customer owner × category" in guide_source
     assert "A2ALab_Memory_Case" in guide_source
+
+
+def test_agents_api_reverse_run_has_action_prompts(tmp_path, monkeypatch):
+    app = make_app(tmp_path / "traces", monkeypatch, FakeRegistry())
+    scenarios = {s["name"]: s for s in TestClient(app).get("/api/scenarios").json()["scenarios"]}
+    reverse = scenarios["agentforce-to-openai-agents-api"]
+    prompts = {prompt["label"]: prompt["text"] for prompt in reverse["seed_prompts"]}
+    assert "Acme Corp" in reverse["question"]
+    assert "Account + research" in prompts
+    assert "Create Case" in prompts
+    assert "Update Case · edit number" in prompts
+    assert "Case number" in prompts["Update Case · edit number"]
+    assert "Read only control" in prompts
+    assert any("A2ALabUpdateCase" in hop.get("detail", "") for hop in reverse["flow"])
+    forward = scenarios["openai-agents-api-to-agentforce"]
+    forward_prompts = {prompt["label"] for prompt in forward["seed_prompts"]}
+    assert "Account lookup" in forward_prompts
+    assert "Create Case via Agentforce" in forward_prompts
+    assert "Update Case via Agentforce · edit number" in forward_prompts
 
 
 def test_agentforce_customer_memory_run_forwards_binding_without_generic_memory_flag(
@@ -2739,12 +2762,16 @@ def test_coding_harvest_is_reachable_by_name_but_not_in_the_sweep(tmp_path, monk
     import observability.anthropic_source as anthropic_source
     import observability.coding_source as coding_source
     import observability.openai_source as openai_source
+    import observability.openai_agents_source as openai_agents_source
+    import observability.langgraph_source as langgraph_source
     import observability.salesforce_source as salesforce_source
 
     monkeypatch.setattr(coding_source, "CodingSource", fake_source("coding"))
     monkeypatch.setattr(anthropic_source, "AnthropicSource", fake_source("claude"))
     monkeypatch.setattr(salesforce_source, "SalesforceSource", fake_source("salesforce"))
     monkeypatch.setattr(openai_source, "OpenAISource", fake_source("openai"))
+    monkeypatch.setattr(openai_agents_source, "OpenAIAgentsSource", fake_source("openai-agents-api"))
+    monkeypatch.setattr(langgraph_source, "LangGraphSource", fake_source("langgraph"))
     monkeypatch.setattr(adk_source, "AdkSource", fake_source("adk"))
     # This test is about the in-process source MAP, so force that path: the
     # endpoint now defaults to firing the harvest Lambda (D54).
@@ -2760,9 +2787,14 @@ def test_coding_harvest_is_reachable_by_name_but_not_in_the_sweep(tmp_path, monk
 
     called.clear()
     sweep = client.post("/api/obs/harvest").json()
-    assert sweep["ok"] is True
+    assert sweep["ok"] is True, [
+        (item["platform"], item["status"], item.get("detail"))
+        for item in sweep["results"] if item["status"] == "error"
+    ]
     assert "coding" not in called
-    assert set(called) == {"claude", "salesforce", "openai", "adk"}
+    assert set(called) == {
+        "claude", "salesforce", "openai", "openai-agents-api", "adk", "langgraph"
+    }
 
 
 def test_build_telemetry_explains_setup_when_nothing_collected(tmp_path, monkeypatch):

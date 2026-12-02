@@ -1455,7 +1455,29 @@ what its work costs in seconds. L4's lopsided federation box is the second —
 "keyless federation" costing five objects in one direction and one in the other
 is concrete in a way architecture diagrams usually are not.
 
+## WS35 OpenAI Agents API pair (deployed 2026-12-01)
+
+- The saved `gpt-6-astra` agent and its managed sessions run in the OpenAI
+  project. The lab bridge and console run the native `openai-agents-api` client
+  in ECS Fargate, with the dedicated runtime key in each service's Secrets
+  Manager secret and the saved agent ID/config hash in environment configuration.
+- The dedicated `A2ALab_Research_Assistant_OpenAI_API` Agentforce twin is
+  published and active in the org selected by `SF_TARGET_ORG`. Its Apex actions
+  read Accounts and create/update Cases only on explicit requests. A created
+  Case is shared back to the requesting agent user when assignment automation
+  moves it to a queue; updates still use user-mode query and DML.
+- Forward calls go from the console directly to the saved OpenAI agent; its
+  `ask_agentforce` required action runs in the lab host and calls the twin.
+  Reverse calls go from the twin's Apex action through the existing bridge to
+  the saved agent. The 44.6-second live reverse turn included a 31.8-second
+  external action, within the Apex action budget.
+- The observability harvest and MCP Lambdas carry the new source and query
+  code. Hosted Agents API harvesting remains `blocked` until the separate
+  read-only `OPENAI_AGENTS_API_HARVEST_KEY` is provisioned. The Credentials
+  Expiry Analysis already reports both OpenAI project keys as no-expiry.
+
 ## Related
+
 
 - `plan/01-architecture.md` — the code's shape: the two seams, protocol mapping
 - `plan/00-decisions.md` — D20 tunnel, D21 AWS account, D23 hosted obs, D26

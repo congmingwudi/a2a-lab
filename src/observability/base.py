@@ -22,6 +22,7 @@ class HarvestResult:
     sessions: int = 0
     events: int = 0
     errors: list[str] = field(default_factory=list)
+    coverage: dict[str, str] = field(default_factory=dict)
 
 
 class PlatformLogSource:

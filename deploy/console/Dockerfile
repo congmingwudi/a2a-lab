@@ -29,7 +29,7 @@ RUN uv sync --frozen --no-install-project --no-dev --extra aws
 # The console CALLS platform targets for the Run buttons, so it needs the same
 # two auth libraries the bridge does, for the same reason: a ModuleNotFoundError
 # at request time on one route, not a failure at start.
-RUN uv pip install "azure-identity>=1.25.3" "google-auth>=2.35"
+RUN uv pip install "azure-identity>=1.25.3" "google-auth>=2.35" "openai==3.61.0"
 
 COPY src ./src
 COPY config ./config

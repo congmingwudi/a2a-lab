@@ -97,6 +97,17 @@ targets:
       client_secret: "${SF_CLIENT_SECRET}"
       agent_id: "${SF_OPENAI_AGENT_ID}"
 
+  # D123/D124 dedicated twin with explicit Case actions; publish after validation.
+  agentforce-openai-api:
+    platform: agentforce
+    protocol: agentforce-api
+    status: native
+    auth:
+      my_domain: "${SF_MY_DOMAIN}"
+      client_id: "${SF_CLIENT_ID}"
+      client_secret: "${SF_CLIENT_SECRET}"
+      agent_id: "${SF_OPENAI_AGENTS_API_AGENT_ID}"
+
   # D121/WS33: the third customer-memory participant. The owner and D107
   # generation are resolved per request and become immutable External session
   # variables; this target never uses the generic host-side MemoryAdapter.
@@ -141,6 +152,16 @@ targets:
     status: native
     options: {timeout: 110, warmup: true}
     auth: {runtime_arn: "${OPENAI_AGENTCORE_ARN}"}
+
+  # D123/WS35: native managed Agents API, no local/hosted face remap.
+  openai-agents-api:
+    platform: openai-agents-api
+    protocol: openai-agents-api
+    status: native
+    options: {timeout: 75}
+    auth:
+      agent_id: "${OPENAI_AGENTS_API_AGENT_ID}"
+      config_hash: "${OPENAI_AGENTS_API_CONFIG_HASH}"
 
   # ---- AWS Strands agent (WS5/D66 — hosted by us; backend = stub|strands-sdk
   # via STRANDS_BACKEND; the strands-sdk backend is Kiro's deliverable,

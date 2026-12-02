@@ -18,7 +18,7 @@ All seven platforms the lab harvests. The columns are deliberately not ranked �
 each is strong somewhere and absent somewhere else, and **which axis a platform
 is strong on is the finding**, not a scoreboard.
 
-| Capability | Salesforce Agentforce | Anthropic Managed Agents | OpenAI | Google Agent Engine | Microsoft Foundry | AWS Strands (Bedrock AgentCore) | LangGraph (LangSmith) |
+| Capability | Salesforce Agentforce | Anthropic Managed Agents | OpenAI Agents SDK / Responses | Google Agent Engine | Microsoft Foundry | AWS Strands (Bedrock AgentCore) | LangGraph (LangSmith) |
 |---|---|---|---|---|---|---|---|
 | List executions org-wide | ✅ SQL over STDM DMOs | ✅ `GET /v1/sessions` (paginated; no time-range filter documented) | ❌ none (usage metrics only) | ⚠️ no session/turn read API on the preview A2A surface — Cloud Logging entries per ReasoningEngine instead | ✅ KQL over App Insights `AppDependencies` | ⚠️ no session/turn read API (the Strands SDK exposes none) — the AgentCore runtime access log instead (`POST /invocations` lines) | ✅ `POST /api/v1/runs/query` — project-scoped, rich filter DSL + time range; a purpose-built run store (the strongest list surface here) |
 | Per-execution step detail | ✅ interaction steps DMO; OTel export (beta) | ✅ `GET /v1/sessions/{id}/events` | ⚠️ `GET /v1/responses/{id}` by known id only | ⚠️ container app logs and request lines — not agent-semantic, and A2A `contextId` does not appear in the default logs | ✅ gen_ai spans: `invoke_agent` (turn), `chat <model>`, `execute_tool` (its own record of calling the lab's shim) | ❌ access log is HTTP-level (invocation + 5xx counts) — no agent-semantic events without custom instrumentation | ✅ the full run TREE — root chain → `llm`/`tool`/`chain` child runs linked by `parent_run_id`; LangSmith exists to store exactly this |
@@ -28,7 +28,7 @@ is strong on is the finding**, not a scoreboard.
 
 **Read the table by column, and the shape of each platform falls out.**
 Salesforce is queryable session/step data. Anthropic is deep per-session events
-and the only real-time stream. OpenAI is effectively **write-only** for
+and the only real-time stream. OpenAI's **Agents SDK tracing** is effectively write-only for
 execution detail and the only one with a first-class cost API. Google lands
 *between*: real, queryable, billing-grade telemetry — but request-level rather
 than agent-semantic, because Agent Engine bills **allocated compute, not
@@ -134,8 +134,8 @@ no join and correlate to the LangSmith run id only).
 - No usage/cost aggregation API, no OTel export — token spans inside session
   events are the only usage signal, aggregated on our side.
 
-### OpenAI — our trace layer stays the system of record
-- **Traces dashboard is write-only**: Agents SDK exports to an undocumented
+### OpenAI — SDK/Responses and managed Agents API are separate sources (D123)
+- **Agents SDK Traces dashboard is write-only**: Agents SDK exports to an undocumented
   `POST /v1/traces/ingest`; there is **no read/list API** (open issue
   openai/openai-agents-python#793). Plan (NOT built): register a custom
   `TracingProcessor` in the M9 OpenAI agent to tee spans straight into our
@@ -147,6 +147,16 @@ no join and correlate to the LangSmith run id only).
   output/tool-call/usage detail, but only by known id; stored 30 days
   (`store:true` default); **no list endpoint** → persist response ids as we
   create them. Conversations API same pattern (items exempt from the TTL).
+- **Agents API (WS35, built locally; one live probe):** saved agents expose
+  discoverable sessions, items and turns, nullable usage, and per-session
+  paginated OTLP trace export. The `openai-agents-api` harvester is a separate
+  source from `openai` (SDK/Responses) and writes sessions to `obs_sessions`,
+  items/turns/spans to `obs_events` (`otel.*` for spans). A general-research
+  session on 2026-12-01 confirmed export access and produced two OTLP spans
+  and complete history/usage/trace coverage in a temporary local harvest.
+  Paired-call latency and hosted harvest remain unverified; pending or forbidden
+  traces do not count as observed spans. See D123 and
+  `build-notes/codex/reviews/openai-agents-api-pair.md`.
 - **Assistants API sunsets 2026-08-26** — do not build anything on
   runs/run-steps.
 - Usage/Costs API (`/v1/organization/usage/completions`, `/costs`, admin

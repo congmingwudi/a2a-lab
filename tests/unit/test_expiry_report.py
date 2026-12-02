@@ -24,3 +24,19 @@ def test_unset_metrics_user_is_reported_not_silently_dropped():
     entry = entries[0]
     assert entry["status"] == "error"
     assert "A2ALAB_CW_METRICS_USER" in entry["error"]
+
+
+def test_declared_openai_keys_have_separate_no_expiry_rows():
+    entries = expiry_report.declared(expiry_report.REPO / "config" / "credentials.yaml")
+    openai = [entry for entry in entries if entry["name"].startswith("OpenAI ")]
+    assert len(openai) == 2
+    assert {entry["name"] for entry in openai} == {
+        "OpenAI API key — existing lab integration",
+        "OpenAI Agents API key — runtime",
+    }
+    for entry in openai:
+        assert entry["status"] == "no-expiry"
+        assert entry["expires_at"] is None
+        assert entry["days_left"] is None
+        assert entry["source"] == "declared"
+        assert "no expiry set" in entry["detail"]

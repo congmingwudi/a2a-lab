@@ -3591,6 +3591,7 @@ own data rather than repeated. Method, bands and caveats: `plan/17-jev-system-on
 **Experiment A — protocol fidelity of a structured answer (recorded, deferred).**
 
 10. ⏳ Jev behind a lab adapter on REST / MCP / A2A, measuring what of `{noul, confidence, probabilities}` survives each protocol — prediction already readable in the code (A2A text-only parts vs MCP `structuredContent`). Deferred in D82.
+11. ⏳ OpenAI Decisions comparison (D125) — an evaluation-only `predicate` client and `jev_gate_eval.py --compare decisions` / `--provider decisions`, scored on the same 14 author-labelled situations and Jev bands; each call traced, incomplete answers excluded, and the Supplier Disruption Details pane explains how to run and interpret it. Local code and tests built; measured Jev/Decisions run recorded in `plan/03-results.md` (Decisions saved 33% of legs but wrongly skipped Customer operations for supplier insolvency). Independent review and console publication remain before marking complete.
 
 ## WS27 — Data 360 Agentic Memory and Context: one memory across every platform (raised 2026-10-12, D83, D84)
 
@@ -3889,3 +3890,28 @@ is governed by D122 and handoff batch `ws34-b1`.
    interpretations grounded in a sanitized fixture, honest unknown fallback, and unchanged raw payload.
 5. ✅ Run focused/full tests and lint, Claude cross-review, full faces/console rebuilds, then hosted
    reset, long-context, and multi-span drill-down smokes recorded in `plan/03-results.md`.
+
+## WS35 — OpenAI Agents API ↔ Agentforce managed pair (raised 2026-12-01, D123/D124)
+
+Compare the provider-managed OpenAI agent with the existing application-hosted
+SDK path. The two-direction pair uses a dedicated Agentforce twin and the
+existing lab bridge and observability tables.
+
+1. ✅ Build a native Agents API target with saved-agent session lifecycle,
+   durable owner and idempotency ledger, tool-result replay, cancellation,
+   turn-correlated answers, and the D27 delegation guard.
+2. ✅ Save the managed OpenAI agent and publish the dedicated Agentforce twin;
+   reuse the approved run-as user and support explicit Case creation and
+   user-mode updates, including access after Case queue assignment.
+3. ✅ Add the separate Agents API observability source, per-signal coverage,
+   OTLP export, credential-expiry rows, and deploy the harvest and MCP Lambda
+   code without new tables.
+4. ✅ Add both live experiment cards, selectable read/create/update prompts,
+   Details-pane ownership and model caveats, architecture diagrams, and full
+   bridge/console image rebuilds.
+5. ✅ Run Salesforce Apex tests, full Python regression and lint gates,
+   identity preflight, and hosted forward/reverse plus multi-turn probes;
+   record timings and limitations in `plan/03-results.md`.
+6. ⏳ Provision a separate read-only `OPENAI_AGENTS_API_HARVEST_KEY`, update the
+   hosted harvest secret, and confirm managed-session rows, usage, and OTLP
+   spans appear in the existing observability views.

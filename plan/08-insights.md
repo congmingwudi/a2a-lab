@@ -433,9 +433,11 @@ flowchart LR
 
 *Status: hypothesis · refs: D24, D26, D27, plan/05-observability.md, build-notes/codex/openai-agents-api-pair-plan.md*
 
-**What the lab showed:** The lab's OpenAI implementation constructs an Agent and calls Runner.run through the OpenAI Agents SDK. Its Claude SDK backend similarly runs an application-hosted agent harness. Claude Managed Agents provides the managed counterpart. The proposed OpenAI Agents API experiments add a saved OpenAI agent and managed sessions, completing the planned comparison across both vendors (D24, D26).
+**What the lab showed:** The lab's OpenAI implementation constructs an Agent and calls Runner.run through the OpenAI Agents SDK. Its Claude SDK backend similarly runs an application-hosted agent harness. Claude Managed Agents provides the managed counterpart. The live OpenAI Agents API pair adds a saved agent and managed sessions. Hosted forward and reverse runs completed in 23.9 and 46.8 seconds respectively (D24, D26, D123, WS35).
 
-The architectural pairing is OpenAI Agents SDK with Claude Agent SDK, and OpenAI Agents API with Claude Managed Agents. These are comparable operating models, not claims of identical features. The OpenAI Agents API pair and its session/trace harvester are planned, not deployed or measured; see build-notes/codex/openai-agents-api-pair-plan.md.
+The Agents API rejected `gpt-5-mini` for Managed Agents on 2026-12-01, so the saved agent uses `gpt-6-astra`. Model choice is a second variable in this comparison until a common supported model is tested.
+
+The architectural pairing is OpenAI Agents SDK with Claude Agent SDK, and OpenAI Agents API with Claude Managed Agents. These are comparable operating models, not claims of identical features. The OpenAI Agents API pair is deployed and measured; its separate hosted session/trace harvester is blocked pending a read-only key. See plan/03-results.md.
 
 **Advisor take:** Ask who operates the agent loop, persists conversation state, and handles recovery. With an application-hosted SDK, your team operates the process using the framework's capabilities. With a managed agent service, the provider operates the harness and sessions, while your application still owns business authorization and integration behavior. Tool execution is a separate decision: a managed OpenAI agent can request an Agentforce function that the lab executes on its own host.
 

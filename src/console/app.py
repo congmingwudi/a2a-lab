@@ -353,7 +353,7 @@ def cell_details(t) -> dict:
                     "detail": (
                         "OpenAI Agents SDK turn against the Responses API (model "
                         "gpt-5-mini) — platform-interior, and OpenAI's trace "
-                        "dashboard is write-only (no read API), so this leg "
+                        "dashboard has no trace read API for SDK runs, so this leg "
                         "is dark."
                     ),
                 },
@@ -978,10 +978,14 @@ def components_for(tags: set[str], twin: str | None = None) -> list[dict]:
     if {"agentforce", "agent-api"} & tags:
         comps.append(
             {
-                "title": "Agentforce agent — A2ALab Research Assistant (Claude-paired)",
+                "title": (
+                    "Agentforce agent — OpenAI Agents API paired twin"
+                    if "openai-agents-api" in tags
+                    else "Agentforce agent — A2ALab Research Assistant (Claude-paired)"
+                ),
                 "kind": "agentforce",
-                "note": "Open Agentforce Studio — topics, instructions, and the "
-                "A2ALab: Get Account Summary action live here.",
+                "note": "Open Agentforce Studio — topics, instructions, CRM summary, "
+                "and explicitly requested Case create/update actions live here.",
                 "url": f"{ld}/lightning/n/standard-AgentforceStudio?c__nav=agents" if ld else None,
                 **_shots("agentforce-studio"),
             }
@@ -1014,7 +1018,19 @@ def components_for(tags: set[str], twin: str | None = None) -> list[dict]:
                 **({"card_twin": twin} if twin else {}),
             }
         )
-    if "openai" in tags:
+    if "openai-agents-api" in tags:
+        comps.append(
+            {
+                "title": "OpenAI research agent — saved Agents API definition",
+                "kind": "openai",
+                "note": "D123/WS35: OpenAI stores the saved definition and the "
+                "managed session. The lab executes ask_agentforce on its own host. "
+                "The session log is linked; verify the saved definition by API ID.",
+                "url": "https://platform.openai.com/logs?api=agents",
+                **_shots(),
+            }
+        )
+    elif "openai" in tags:
         comps.append(
             {
                 "title": "OpenAI research agent — Agents SDK",
@@ -1129,6 +1145,7 @@ _PLATFORM_TAGS = {
     "claude": {"claude", "managed-agents"},
     "agentforce": {"agentforce"},
     "openai": {"openai"},
+    "openai-agents-api": {"openai", "openai-agents-api"},
     "foundry": {"foundry", "azure"},
 }
 
@@ -4214,14 +4231,26 @@ and console never present a combined dollar total across tools (WS12/D44).
             ],
         },
         "openai": {
-            "label": "OpenAI",
+            "label": "OpenAI Agents SDK / Responses",
             "can": [
                 "org usage/cost metrics (admin key)",
                 "fetch stored responses by known id (30-day TTL)",
             ],
             "cannot": [
-                "read/list traces (dashboard is ingestion-only)",
+                "read/list SDK traces (dashboard is ingestion-only for this path)",
                 "list responses — ids must be captured at emit time",
+            ],
+        },
+        "openai-agents-api": {
+            "label": "OpenAI Agents API",
+            "can": [
+                "list saved-agent sessions and their items/turns (D123)",
+                "export per-session OTLP traces when the project entitlement is enabled",
+                "read best-effort session and turn usage when available",
+            ],
+            "cannot": [
+                "assume pending trace export means no spans",
+                "treat missing usage as zero cost",
             ],
         },
         "foundry": {
@@ -5070,6 +5099,7 @@ and console never present a combined dollar total across tools (WS12/D44).
         )
         from observability.langgraph_source import LangGraphSource
         from observability.openai_source import OpenAISource
+        from observability.openai_agents_source import OpenAIAgentsSource
         from observability.salesforce_source import SalesforceSource
         from observability.strands_source import StrandsSource
 
@@ -5077,6 +5107,7 @@ and console never present a combined dollar total across tools (WS12/D44).
             "claude": AnthropicSource,
             "salesforce": SalesforceSource,
             "openai": OpenAISource,
+            "openai-agents-api": OpenAIAgentsSource,
             "adk": AdkSource,
             "foundry": FoundrySource,
             "strands": StrandsSource,

@@ -74,7 +74,7 @@ IDENTITIES = [
         "id_env": "SF_CLIENT_ID_OPENAI",
         "secret_env": "SF_CLIENT_SECRET_OPENAI",
         "agent_env": "SF_OPENAI_AGENT_ID",
-        "used_by": "OpenAI AgentCore runtime — ask_agentforce",
+        "used_by": "OpenAI AgentCore runtime and Agents API lab client — ask_agentforce (D123)",
         "required": False,
     },
     {

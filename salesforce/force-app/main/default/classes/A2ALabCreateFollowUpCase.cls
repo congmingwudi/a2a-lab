@@ -154,6 +154,10 @@ public with sharing class A2ALabCreateFollowUpCase {
         }
 
         if (!createdIds.isEmpty()) {
+            // Case assignment rules may move a new Case to a queue immediately.
+            // Preserve access for the user who explicitly requested this Case so
+            // a later user-mode update remains subject to record sharing.
+            new CreatedCaseAccessSharer().share(createdIds, UserInfo.getUserId());
             for (Case created : new CreatedCaseNumberReader().read(createdIds)) {
                 Response res = responses[responseIndexById.get(created.Id)];
                 res.caseNumber = created.CaseNumber;
@@ -162,6 +166,26 @@ public with sharing class A2ALabCreateFollowUpCase {
             }
         }
         return responses;
+    }
+
+    private without sharing class CreatedCaseAccessSharer {
+        @SuppressWarnings('PMD.ApexCRUDViolation')
+        private void share(Set<Id> createdIds, Id requesterId) {
+            List<CaseShare> shares = new List<CaseShare>();
+            for (Case created : [SELECT Id, OwnerId FROM Case WHERE Id IN :createdIds]) {
+                if (created.OwnerId != requesterId) {
+                    shares.add(new CaseShare(
+                        CaseId = created.Id,
+                        UserOrGroupId = requesterId,
+                        CaseAccessLevel = 'Edit',
+                        RowCause = Schema.CaseShare.RowCause.Manual
+                    ));
+                }
+            }
+            if (!shares.isEmpty()) {
+                Database.insert(shares, false);
+            }
+        }
     }
 
     /**

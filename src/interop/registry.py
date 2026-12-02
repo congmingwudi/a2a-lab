@@ -134,4 +134,8 @@ class Registry:
             from platforms.foundry.client import FoundryClient
 
             return FoundryClient.from_target(target)
+        if target.protocol == "openai-agents-api":
+            from platforms.openai.agents_api_client import AgentsApiClient
+
+            return AgentsApiClient.from_target(target)
         raise ValueError(f"no client for protocol '{target.protocol}'")

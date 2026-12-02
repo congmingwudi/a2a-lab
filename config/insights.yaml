@@ -837,6 +837,9 @@ insights:
       tokens (`isNamedUserJwtEnabled`) — a flag absent from the scope list,
       invisible in login history, and not what a 404 points at. Turning it on
       fixed it with the least-privilege scopes untouched.
+      D123 extends the a2a_lab_openai caller to the Agents API lab client in
+      the console for ask_agentforce; that client still uses the dedicated
+      OpenAI ECA rather than the shared a2a_lab_app identity.
     advisory: >
       When a shared integration app's scope list looks bloated, don't start
       by trimming it — enumerate the callers behind it first. A union grant
@@ -918,21 +921,25 @@ insights:
 
   - id: sdk-vs-managed-agent-ownership
     category: Hosting models
-    status: hypothesis
+    status: observed
     headline: SDK-hosted and provider-managed agents differ in who operates the agent loop
     evidence: >
       The lab's OpenAI implementation constructs an Agent and calls Runner.run
       through the OpenAI Agents SDK. Its Claude SDK backend similarly runs
       an application-hosted agent harness. Claude Managed Agents provides the
-      managed counterpart. The proposed OpenAI Agents API experiments add
-      a saved OpenAI agent and managed sessions, completing the planned
-      comparison across both vendors (D24, D26).
+      managed counterpart. The live OpenAI Agents API pair adds a saved
+      OpenAI agent and managed sessions. The hosted forward and reverse
+      runs completed in 23.9 and 46.8 seconds respectively (D123, WS35).
+
+      The Agents API rejected gpt-5-mini for Managed Agents on 2026-12-01.
+      The saved agent therefore uses gpt-6-astra; model choice is a second
+      variable in this comparison until a common supported model is tested.
 
       The architectural pairing is OpenAI Agents SDK with Claude Agent SDK,
       and OpenAI Agents API with Claude Managed Agents. These are comparable
       operating models, not claims of identical features. The OpenAI Agents
-      API pair and its session/trace harvester are planned, not deployed or
-      measured; see build-notes/codex/openai-agents-api-pair-plan.md.
+      API pair is deployed and measured; its separate hosted session/trace
+      harvester is blocked pending a read-only key. See plan/03-results.md.
     advisory: >
       Ask who operates the agent loop, persists conversation state, and
       handles recovery. With an application-hosted SDK, your team operates

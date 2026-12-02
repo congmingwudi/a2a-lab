@@ -675,6 +675,124 @@ scenarios:
           account questions and drafts sales plays grounded in the latest
           brief. Shim card shown for reference; honest status via-shim.
 
+  openai-agents-api-to-agentforce:
+    group: openai-agentforce
+    title: "OpenAI (Agents API) → Agentforce"
+    summary: >-
+      A saved OpenAI managed agent requests CRM facts from its dedicated Agentforce twin.
+    description: >-
+      D123/WS35 managed-hosting comparison: OpenAI owns the saved agent and
+      session; the lab executes its ask_agentforce function against the
+      dedicated Agentforce twin. Live account and Case create/update probes
+      passed after both agents were published.
+      The managed agent uses gpt-6-astra because the Agents API rejected the
+      SDK pair's gpt-5-mini; model is a second comparison variable.
+    target: openai-agents-api
+    via_bridge: false
+    status: live
+    tags: [openai, openai-agents-api, agentforce, agent-api]
+    question: >-
+      Ask the paired Agentforce agent for the current CRM status of Acme Corp.
+      Attribute the CRM facts to Agentforce and label outside-in context separately.
+    seed_prompts:
+      - label: "Account lookup"
+        text: >-
+          Ask the paired Agentforce agent for the current CRM status of Acme Corp.
+          Attribute the CRM facts to Agentforce and label outside-in context separately.
+      - label: "Create Case via Agentforce"
+        text: >-
+          Ask Agentforce to create a follow-up Case for the exact Account Acme Corp.
+          Subject: Supplier API latency. Details: The supplier API is slow during
+          the morning batch; a timeout increase did not resolve it. Priority: High.
+          Return the Case number supplied by Agentforce.
+      - label: "Update Case via Agentforce · edit number"
+        text: >-
+          Ask Agentforce to update Case <paste the Case number from the Create Case
+          result>. Change only its Priority to Critical. Return the Case number
+          and the result supplied by Agentforce.
+    prompt_suffix: >-
+      Ask the paired Agentforce agent for CRM facts or an explicitly requested
+      Case write and attribute its answer. Do not invent a Case result.
+    flow:
+      - source: remote-caller
+        target: openai-platform
+        protocol: openai-agents-api
+        detail: "The lab sends input to a saved OpenAI agent session (D123)."
+      - source: openai-platform
+        target: agentforce-client
+        protocol: internal
+        detail: "OpenAI requires ask_agentforce; the lab executes the function."
+      - source: agentforce-client
+        target: agentforce
+        protocol: agentforce-api
+        detail: "The dedicated twin supplies CRM context and supports explicit Case writes."
+      - source: agentforce
+        target: salesforce-org
+        protocol: apex
+        detail: >-
+          Account reads and explicitly requested Case create/update actions
+          run in the agent user's permissions; the update action changes only
+          fields named in the current request.
+
+  agentforce-to-openai-agents-api:
+    group: openai-agentforce
+    title: "Agentforce → OpenAI (Agents API)"
+    summary: >-
+      The dedicated Agentforce twin delegates synthetic market research to a saved OpenAI agent.
+    description: >-
+      D123/WS35 reverse comparison: the twin reads CRM, calls the bridge target
+      openai-agents-api, then attributes CRM and synthetic external context.
+      It can also create and update Cases on explicit requests (D124). The
+      managed research agent uses gpt-6-astra rather than the SDK pair's
+      gpt-5-mini. The published reverse account-plus-research turn completed
+      in 44.6 seconds, including a 31.8-second external action.
+    target: agentforce-openai-api
+    via_bridge: false
+    status: live
+    tags: [agentforce, openai, openai-agents-api, bridge]
+    question: >-
+      What is the current CRM status of Acme Corp? Give the CRM summary and
+      separate outside-in market context from the OpenAI research agent.
+    seed_prompts:
+      - label: "Account + research"
+        text: >-
+          What is the current CRM status of Acme Corp? Give the CRM summary and
+          separate outside-in market context from the OpenAI research agent.
+      - label: "Create Case"
+        text: >-
+          Create a follow-up Case for the exact Account Acme Corp. Subject:
+          Supplier API latency. Details: The supplier API is slow during the
+          morning batch; the timeout increase did not resolve it. The account
+          team needs a follow-up. Priority: High. Return the Case number.
+      - label: "Update Case · edit number"
+        text: >-
+          Update Case <paste the Case number from the Create Case result>.
+          Set its Priority to Critical and Status to Working. Return the Case
+          number and confirm which fields changed.
+      - label: "Read only control"
+        text: >-
+          Tell me what is known about Acme Corp and its open Cases. Do not
+          create or update a Case.
+    flow:
+      - source: remote-caller
+        target: agentforce
+        protocol: agentforce-api
+        detail: "The dedicated twin reads CRM or performs an explicitly requested Case action."
+      - source: agentforce
+        target: salesforce-org
+        protocol: apex
+        detail: >-
+          A2ALabGetAccountSummary reads CRM; A2ALabCreateFollowUpCase and
+          A2ALabUpdateCase write Cases only on explicit requests in user mode.
+      - source: agentforce-apex
+        target: bridge
+        protocol: rest
+        detail: "For research, the twin pins bridge target openai-agents-api."
+      - source: bridge
+        target: openai-platform
+        protocol: openai-agents-api
+        detail: "The lab polls the saved OpenAI agent's managed session."
+
   chatgpt-to-agentforce:
     af_channel_toggle: true
     group: openai-agentforce
@@ -702,7 +820,8 @@ scenarios:
         protocol: rest
         detail: >-
           You (the console) call the OpenAI research agent: REST POST /invoke
-          on :8011 (locally; AgentCore-hosted in the cloud variant, M9).
+          on :8011 locally; hosted mode routes the same face through the
+          Fargate faces service (D55/D68).
       - source: openai-researcher
         target: openai-platform
         protocol: internal
