@@ -1,0 +1,25 @@
+{
+  "batch": "honesty-sweeps-b1",
+  "title": "Make the Codex honesty sweeps verifiable",
+  "proposer": "claude",
+  "critic": "codex",
+  "implementer": null,
+  "station": "critique",
+  "holder": "codex",
+  "round": 0,
+  "verdict": null,
+  "adr": null,
+  "files": {
+    "plan": "build-notes/claude/honesty-sweeps-b1-plan.md",
+    "notes": {},
+    "verdicts": {}
+  },
+  "history": [
+    {
+      "ts": "2026-12-02T23:53:19+00:00",
+      "agent": "claude",
+      "action": "propose",
+      "file": "build-notes/claude/honesty-sweeps-b1-plan.md"
+    }
+  ]
+}
