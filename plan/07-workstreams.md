@@ -4004,3 +4004,26 @@ the next full console image rebuild to appear on the hosted Project page.
 6. ✅ Run focused and full tests, the Codex reviewer probes and synthetic
    harness, and a fresh matrix sweep under the new schema. Record partial
    coverage honestly and submit implementation evidence for Claude cross-review.
+
+## WS39 — Estate 3D world (raised 2026-12-02, D129)
+
+**Status.** In progress. Built and deployed to the hosted console on 2026-12-02,
+waiting for the operator's review in a live demo.
+
+1. ✅ Port the three.js engine from the sibling project and hand-write
+   `src/console/static/estate3d/estate.js`: districts, platforms, blocks, rooms,
+   links, regions, sites and hops. Serve it as one self-contained page at
+   `/views/estate-3d` (`src/console/estate3d.py`).
+2. ✅ Seven narrated tours with D116 evidence chips and a "try it live" handoff to
+   the real experiment or architecture level, including the OpenAI Agents API pair
+   (WS35).
+3. ✅ Add a Regions world-map view that shows each component's region and the
+   cross-region hops.
+4. ✅ Console entry in the Architecture section: `World | Regions | Details` tabs
+   (D57), plus a Details pane citing its sources.
+5. ✅ Add `tests/unit/test_estate3d.py`, which pins ids, statuses, hops, handoffs,
+   internals and the vendor hashes.
+6. ✅ Add a `3D` phase to the architecture-sweep workflow and its reference doc, with
+   the headless render check `shoot.js`.
+7. ⏳ Operator review in a live demo: tour wording, camera stops, and whether the
+   Heroku region can be confirmed so its Unverified chip can be dropped.

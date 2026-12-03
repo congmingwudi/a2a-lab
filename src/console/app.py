@@ -1741,6 +1741,19 @@ def create_console_app(registry: Registry | None = None):
     # The trusted-advisor findings (config/insights.yaml via console.insights)
     # and which runtimes /api/run really hits under the active A2ALAB_MODE.
 
+    @app.get("/views/estate-3d", response_class=HTMLResponse)
+    async def estate_3d():
+        """The estate as a navigable 3D world with narrated tours (D129/WS39).
+
+        One self-contained page (three.js, the estate facts and the world atlas
+        inlined by console.estate3d) that the Architecture section iframes.
+        Public like /static/: an <iframe src> cannot carry the bearer header, and
+        the page is repo content — hand-written estate.js, no ids, no live data.
+        """
+        from console.estate3d import page
+
+        return HTMLResponse(page(), headers={"Cache-Control": "no-cache"})
+
     @app.get("/api/architecture")
     async def architecture(request: Request):
         """The deployment map (plan/09-deployment-map.md), parsed into levels.
@@ -5567,6 +5580,10 @@ and console never present a combined dollar total across tools (WS12/D44).
             "/api/targets",
             "/api/decisions",
             "/api/workstreams",
+            # D129: the 3D world page. The Architecture section iframes it and an
+            # <iframe src> cannot send the bearer header; it is repo content only
+            # (hand-written estate.js, regions not accounts, no live data).
+            "/views/estate-3d",
         ),
         # /static/: repo assets the public shell renders — component
         # screenshots and the vendored mermaid bundle. Not a policy softening

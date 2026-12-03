@@ -2170,6 +2170,36 @@ const SIGNED_IN_LOADERS = [
 // Everything the signed-out page could not fetch. Kept in one place so sign-in
 // and first paint cannot drift apart — a panel added to boot and not to this
 // list is a panel that stays empty until the user reloads.
+// Deep links into the console: `/#open=scenario:<name>` (or `cell:<name>`) opens
+// an experiment, `/#arch=<level>` an Architecture level. The 3D world's closing
+// tour card uses them when it is NOT inside the console (full-screen tab, D129).
+// Held until sign-in: openExperiment is gated, and a visitor who signs in from
+// the prompt should still land where the link pointed.
+let pendingDeepLink = null;
+function readDeepLink() {
+  const m = /^#(open|arch)=(.+)$/.exec(location.hash || "");
+  if (!m) return;
+  const v = decodeURIComponent(m[2]);
+  if (m[1] === "arch") pendingDeepLink = { arch: v };
+  else {
+    const i = v.indexOf(":");
+    pendingDeepLink = i > 0 ? { kind: v.slice(0, i), name: v.slice(i + 1) } : { kind: "scenario", name: v };
+  }
+  history.replaceState(null, "", location.pathname + location.search);
+}
+function applyDeepLink() {
+  const d = pendingDeepLink;
+  if (!d) return;
+  if (d.arch) { pendingDeepLink = null; window.archNav(null, d.arch); return; }
+  if (!labUser) { requireSignIn(); return; }  // keep it pending; sign-in re-applies
+  pendingDeepLink = null;
+  window.openExperiment(d.kind, d.name);
+}
+
+// The 3D world's handoff (embedded case) goes through here, so a signed-out
+// visitor who signs in from the prompt still lands on the experiment.
+window.consoleDeepLink = (d) => { pendingDeepLink = d; applyDeepLink(); };
+
 async function signedInRefresh() {
   await Promise.allSettled(SIGNED_IN_LOADERS.map(fn => fn()));
   // Deliberately NOT connectStream(). The loop started at boot never exits —
@@ -2179,6 +2209,7 @@ async function signedInRefresh() {
   // twice.
   renderSidebar();
   renderMain();
+  applyDeepLink();
 }
 
 window.labSignOut = () => {
@@ -8906,7 +8937,13 @@ function renderArchSide() {
   }
   // "All levels" first: the readout usually scrolls top to bottom, and jumping
   // to one level is the exception rather than the default.
+  // D129: the 3D world sits above the levels — the storytelling lens over the
+  // same facts, for live demos. The levels stay the reference.
   el.innerHTML = `
+    <div class="obs-plat${view && view.type === "arch" && view.level === "3d" ? " on" : ""}"
+         onclick="archNav(event, '3d')">
+      <span><b>3D</b> world · tours &amp; regions</span>
+    </div>
     <div class="obs-plat${view && view.type === "arch" && !view.level ? " on" : ""}"
          onclick="archNav(event)">
       <span>All levels</span><span class="count">${levels.length}</span>
@@ -10076,9 +10113,84 @@ window.archNav = (ev, level) => {
   if (!sectionHeaderClick(ev, "accArch", here)) return;
   if (here) return;
   pushNav();
-  view = { type: "arch", level: target };
+  // a tab opens on its content, never on its Details (D57)
+  view = target === "3d" ? { type: "arch", level: "3d", sub: "world" } : { type: "arch", level: target };
   renderSidebar(); renderMain(true);
 };
+
+// D129: World | Regions | Details for the 3D world. World and Regions are one
+// page (the iframe) looking at two scenes, so switching between them asks the
+// page to fly instead of reloading it; Details is a plain pane.
+window.arch3dSub = sub => {
+  if (!view || view.type !== "arch" || view.level !== "3d" || view.sub === sub) return;
+  const prev = view.sub;
+  view = { ...view, sub };
+  const frame = document.getElementById("estate3dFrame");
+  const live = frame && frame.contentWindow && frame.contentWindow.__estate;
+  if (sub !== "details" && prev !== "details" && live && live.goView) {
+    live.goView(sub === "regions" ? "regions" : "overview");
+    mainKey = `arch:3d:${sub}`;
+    document.querySelectorAll("#arch3dTabs .tab").forEach(b =>
+      b.classList.toggle("on", b.dataset.sub === sub));
+    return;
+  }
+  renderMain(true);
+};
+
+const ARCH_3D_DETAILS = `### What this is
+
+The lab estate drawn as a world you can fly around: each cloud or vendor is a district, each
+hosted component a building, each agent or protocol face a lit room. The **Tours** button row
+narrates how an experiment's call travels across the platforms, one hop per step, and the last
+card of every tour hands off to the real experiment so a visitor sees it actually run. The
+**Regions** view puts the same components on a world map. Decided in D129; built for live
+demos, the same audience as the presentation mode in plan/20-console-presentation-mode.md.
+
+### What produces it
+
+One hand-written file, \`src/console/static/estate3d/estate.js\`, holds every fact the world
+shows; the engine (\`app.js\`, ported from the operator's dc1 lab) draws whatever it says.
+\`src/console/estate3d.py\` inlines it with the vendored three.js and world atlas into one
+self-contained page at \`/views/estate-3d\` — no CDN, no live data, nothing read at run time
+beyond the repo. It is public like the rest of the Architecture section: it holds regions, never
+accounts or ids.
+
+### What keeps it honest
+
+Every building carries the id it depicts — a target in config/targets.yaml, a scenario in
+config/scenarios.yaml, or a component named in plan/09-deployment-map.md's L6 table — and
+\`tests/unit/test_estate3d.py\` fails if one stops existing, if a blocked target is drawn live,
+if a tour lights a hop that is not drawn, or if visitor-facing text leaks an internal reference.
+Tour captions follow the D116 evidence contract: each step carries one claim-strength chip
+(Verified, Unverified, Waiting for fix, Known limit, Next build), and a timing appears only if
+plan/03-results.md recorded it. The **architecture-sweep** workflow's 3D phase checks the rest —
+regions and statuses against plan/09, captions against measured results — and screenshots every
+tour headlessly.
+
+### Caveats that travel with it
+
+- The world is a teaching picture; the levels below are the reference. Where they disagree,
+  the levels win and the sweep reports the drift.
+- The Heroku app's region is drawn as Heroku's US runtime and marked unverified; vendor-hosted
+  agents (Anthropic, OpenAI) are drawn out at sea because their vendors do not publish a region.
+- A tour never shows a live result. "Run the experiment" opens the real one (sign-in required).`;
+
+function arch3dHtml() {
+  const sub = view.sub || "world";
+  const tabs = `<div class="tabs" id="arch3dTabs" style="margin:10px 0 8px">
+    ${[["world", "World"], ["regions", "Regions"], ["details", "Details"]].map(([k, lab]) => `
+      <button class="tab ${sub === k ? "on" : ""}" data-sub="${k}"
+        onclick="arch3dSub('${k}')">${lab}</button>`).join("")}
+  </div>`;
+  const head = `<div class="arch-title"><h2>Architecture — the estate in 3D</h2></div>
+    <p class="hint"><a href="#" onclick="archNav(event);return false">← all levels</a> ·
+      <a href="/views/estate-3d" target="_blank" rel="noopener">open full screen ↗</a></p>`;
+  if (sub === "details") return head + tabs + `<div class="detail"><div class="flow">${mdToHtml(ARCH_3D_DETAILS)}</div></div>`;
+  return head + tabs + `<iframe id="estate3dFrame" class="estate3d-frame"
+    src="/views/estate-3d#view=${sub}" title="The lab estate in 3D"
+    style="width:100%;height:72vh;border:0;border-radius:10px;background:#040716"
+    allow="fullscreen"></iframe>`;
+}
 
 window.insightsNav = ev => {
   const here = !!(view && view.type === "insights");
@@ -12206,8 +12318,17 @@ function renderMain(force) {
     return;
   }
 
+  if (view.type === "arch" && view.level === "3d") {
+    // the iframe must survive SSE-driven re-renders, so rebuild only on a real change
+    const key = `arch:${view.level || "*"}:${view.sub || ""}`;
+    if (!force && mainKey === key) return;
+    mainKey = key;
+    el.innerHTML = arch3dHtml();
+    return;
+  }
+
   if (view.type === "arch") {
-    mainKey = `arch:${view.level || "*"}`;
+    mainKey = `arch:${view.level || "*"}:${view.sub || ""}`;
     el.innerHTML = archHtml();
     linkifyRepoFiles(el);   // repo paths -> source on GitHub, new tab
     renderArchDiagrams();   // async: mermaid is lazy-loaded on first use
@@ -12973,7 +13094,11 @@ if (GUIDE_ONLY) {
   // First paint drives the SAME list sign-in does, so the two cannot drift. The
   // stream is separate: its loop owns reconnection and must be started once.
   load().then(connectStream);
-  Promise.allSettled(SIGNED_IN_LOADERS.map(fn => fn())).then(renderMain);
+  readDeepLink();
+  // A deep link needs only the experiment list, not every panel — open it as
+  // soon as loadLaunchers lands so a visitor from the 3D world isn't kept waiting.
+  Promise.allSettled(SIGNED_IN_LOADERS.map(fn => fn === loadLaunchers
+    ? fn().then(applyDeepLink) : fn())).then(() => { renderMain(); applyDeepLink(); });
   renderUserBtn();
   applyAuthGating();
   gdInitWidth();

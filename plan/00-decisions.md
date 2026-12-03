@@ -5794,3 +5794,85 @@ deployment or org write is required for the skill and logger work.
 
 **Status.** DECIDED 2026-12-02; WS38; handoff batch `honesty-sweeps-b1`,
 implementer Codex, cross-reviewer Claude.
+
+## 2026-12-02 — D129: A 3D world of the estate, with narrated tours, for live demos
+
+**Context.** Visitors to the lab follow a call path faster when they can watch it
+cross the estate than when they read a level of `plan/09-deployment-map.md`. The
+operator's sibling project already had a three.js "systems in 3D" view in its
+console's Architecture section. WS39 ports that engine here and writes this estate
+for it: Salesforce, the four clouds, Heroku and the vendor-hosted agents. Narrated
+tours walk the experiments' call paths, and a Regions view puts each component on a
+world map.
+
+**Decision.**
+
+- **Port the engine; hand-write the facts.** The engine (`app.js`,
+  `template.html`) comes from the sibling project. All facts live in one hand-written
+  file, `src/console/static/estate3d/estate.js`. We do not generate it from
+  `plan/09`, because the tours are narration, not data. Instead, its mechanical
+  claims are pinned by `tests/unit/test_estate3d.py`:
+  - every target, scenario and component id must resolve against
+    `config/targets.yaml`, `config/scenarios.yaml` and plan/09;
+  - every tour hop must be a drawn link;
+  - no blocked-beta target and nothing MuleSoft may be drawn live;
+  - audience strings carry no ADR, workstream or repo internals and no account-shaped
+    ids.
+
+  The judgement claims are checked by a new `3D` phase in the architecture-sweep
+  workflow (`skills/honesty-sweeps/references/architecture.md` §3D world):
+  - each region against plan/09;
+  - each tour caption against `plan/03-results.md`;
+  - each status against `config/workstream_status.yaml`;
+  - a render of every view and tour step.
+- **The tours follow the evidence contract of D116** (`plan/20-console-presentation-mode.md`).
+  - Every step carries a chip: Verified, Unverified, Waiting for fix, Known limit or
+    Next build.
+  - Every step carries a never-rendered `evidence` field naming its source.
+  - Each tour ends on a "try it live" card that hands off to the real experiment
+    (`openExperiment`) or architecture level (`archNav`).
+  - The 3D world never shows a live result of its own.
+- **Seven tours:**
+  - Agentforce reaches out (Path A);
+  - Claude consults Agentforce (Path B);
+  - the supplier-disruption fan-out;
+  - Fire now, collect later;
+  - customer memory across agents;
+  - the OpenAI Agents API managed pair (D123/D124);
+  - Zero Copy across the Atlantic (hands off to level L5.8).
+- **Self-contained page at a public route.** `/views/estate-3d` inlines three.js
+  r170 and the world-atlas land data. Both are vendored, and their SHA-256 hashes are
+  recorded in the estate3d README. The page needs no CDN. The route is exempt from
+  console auth because an `<iframe src>` cannot send the bearer header. The page
+  contains only repo content that the Architecture section already publishes: no
+  traces, no env values.
+- **Console entry** is the "3D world · tours & regions" row at the top of the
+  Architecture list, with `World | Regions | Details` tabs (D57). Switching World ↔
+  Regions moves the camera inside the existing iframe. The render key includes the
+  sub-view, so SSE-driven re-renders never reload the iframe mid-tour.
+
+**Builder's calls** (made unattended at the operator's request and recorded here so
+they can be revisited):
+
+- `account-brief-async` is a scheduled pattern, so its tour is named "Fire now,
+  collect later". The tour closes on the measured LangGraph bridge submit+poll run
+  (45.1 s, zero H12).
+- The bridge is drawn behind the ALB, not a tunnel.
+- Zero Copy is Verified at 7.4 s / 2,999 rows. The Tableau dashboard step is marked
+  Next build.
+- Heroku is drawn in the US runtime region and marked "Unverified: region not
+  confirmed". The vendor-hosted agents (Anthropic, OpenAI) sit offshore on the map
+  with "region not published" rather than a guessed region.
+- The native A2A pilot (WS29) and MuleSoft Agent Fabric (WS10) are drawn on hold
+  (dashed, dimmed).
+- The sibling project's "lineage" toggle is hidden, and its AWS account label was
+  removed. Per CLAUDE.md, nothing here names a cloud account, and a test enforces it.
+- `shoot.js`, the headless render check, needs playwright-core and a Chromium
+  headless shell. It runs in the sweep, not in CI.
+
+**Consequence.** A new deployment or a changed status now has one more surface to
+update: `estate.js`. The unit test catches the id-level drift at commit time, and
+the sweep catches the narrative drift. The page ships in the console image
+(`COPY src ./src`), so changes publish with a full console rebuild.
+
+**Status.** DECIDED 2026-12-02; WS39; deployed with the console the same night.
