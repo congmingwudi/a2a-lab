@@ -408,8 +408,8 @@ export function start(THREE, E, WORLD) {
   cvs.addEventListener('wheel', (e) => { e.preventDefault(); fly = null; ctl.r *= Math.exp(e.deltaY * 0.0012); applyCam(); }, { passive: false });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { if (flow) endFlow(); else closePanel(); }
-    if (flow && e.key === 'ArrowRight') $('#tour .next').click();
-    if (flow && e.key === 'ArrowLeft') $('#tour .prev').click();
+    if (flow && e.key === 'ArrowRight') $('#tour .row .next').click();
+    if (flow && e.key === 'ArrowLeft') $('#tour .row .prev').click();
   });
 
   // ---------------------------------------------------------------- picking
@@ -574,9 +574,16 @@ export function start(THREE, E, WORLD) {
   function handoff(f) {
     const hf = f.handoff || {};
     try {
+      if (hf.scenario && embedded && typeof window.parent.consoleDeepLink === 'function') return window.parent.consoleDeepLink({ kind: 'scenario', name: hf.scenario });
       if (hf.scenario && embedded) return window.parent.openExperiment('scenario', hf.scenario);
       if (hf.level && embedded && typeof window.parent.archNav === 'function') return window.parent.archNav(null, hf.level);
     } catch (e) { console.warn('handoff failed', e); }
+    // Not inside the console (the full-screen tab): the console is this page's own
+    // origin, so deep-link the top window into it — /#open=… or /#arch=…
+    if (/^https?:$/.test(location.protocol)) {
+      const hash = hf.scenario ? '#open=' + encodeURIComponent('scenario:' + hf.scenario) : '#arch=' + encodeURIComponent(hf.level);
+      try { window.top.location.href = '/' + hash; return; } catch (e) { window.location.href = '/' + hash; return; }
+    }
     $('#tour p').textContent = 'Open this in the lab console: ' + (hf.scenario ? 'Experiments' : 'Architecture') + ' › ' + (hf.scenario || hf.level) + '.';
   }
   function showStep() {
@@ -589,7 +596,7 @@ export function start(THREE, E, WORLD) {
     $('#tour p').textContent = closing ? (flow.close || '') : s.x;
     $('#tour .go').style.display = closing ? '' : 'none';
     $('#tour .go').textContent = flow.handoff?.scenario ? 'Run the experiment ›' : 'Open the architecture level ›';
-    $('#tour .prev').disabled = flowStep === 0; $('#tour .next').textContent = closing ? 'Done' : 'Next ›';
+    $('#tour .row .prev').disabled = flowStep === 0; $('#tour .row .next').textContent = closing ? 'Done' : 'Next ›';
     if (closing) { applyFocus(); return; }
     const pts = [n.pos, ...(s.l || []).flatMap(([a, b]) => [nodes[a].pos, nodes[b].pos])];
     const box = new THREE.Box3().setFromPoints(pts), c = box.getCenter(new V3()), size = box.getSize(new V3()).length();
@@ -598,8 +605,8 @@ export function start(THREE, E, WORLD) {
     applyFocus();
   }
   function endFlow() { flow = null; $('#tour').classList.remove('open'); document.querySelectorAll('#flows button').forEach((b) => b.classList.remove('on')); applyFocus(); }
-  $('#tour .prev').addEventListener('click', () => { if (flowStep > 0) { flowStep--; showStep(); } });
-  $('#tour .next').addEventListener('click', () => { if (flowStep < flow.steps.length) { flowStep++; showStep(); } else endFlow(); });
+  $('#tour .row .prev').addEventListener('click', () => { if (flowStep > 0) { flowStep--; showStep(); } });
+  $('#tour .row .next').addEventListener('click', () => { if (flowStep < flow.steps.length) { flowStep++; showStep(); } else endFlow(); });
   $('#tour .go').addEventListener('click', () => handoff(flow));
   $('#tour .x').addEventListener('click', endFlow);
   $('#tour .info').addEventListener('click', () => select(flow.steps[Math.min(flowStep, flow.steps.length - 1)].f, false));
@@ -692,5 +699,5 @@ export function start(THREE, E, WORLD) {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__estate = { flows: FLOWS.map((f) => ({ id: f.id, steps: f.steps.length })), nodes, links, select, setMode, get mode() { return mode; }, startFlow, goView, ctl, applyCam, VIEWS, get flow() { return flow; }, get fly() { return fly; }, next: () => $('#tour .next').click() };
+  window.__estate = { flows: FLOWS.map((f) => ({ id: f.id, steps: f.steps.length })), nodes, links, select, setMode, get mode() { return mode; }, startFlow, goView, ctl, applyCam, VIEWS, get flow() { return flow; }, get fly() { return fly; }, next: () => $('#tour .row .next').click() };
 }

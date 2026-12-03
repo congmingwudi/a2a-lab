@@ -2170,6 +2170,36 @@ const SIGNED_IN_LOADERS = [
 // Everything the signed-out page could not fetch. Kept in one place so sign-in
 // and first paint cannot drift apart — a panel added to boot and not to this
 // list is a panel that stays empty until the user reloads.
+// Deep links into the console: `/#open=scenario:<name>` (or `cell:<name>`) opens
+// an experiment, `/#arch=<level>` an Architecture level. The 3D world's closing
+// tour card uses them when it is NOT inside the console (full-screen tab, D129).
+// Held until sign-in: openExperiment is gated, and a visitor who signs in from
+// the prompt should still land where the link pointed.
+let pendingDeepLink = null;
+function readDeepLink() {
+  const m = /^#(open|arch)=(.+)$/.exec(location.hash || "");
+  if (!m) return;
+  const v = decodeURIComponent(m[2]);
+  if (m[1] === "arch") pendingDeepLink = { arch: v };
+  else {
+    const i = v.indexOf(":");
+    pendingDeepLink = i > 0 ? { kind: v.slice(0, i), name: v.slice(i + 1) } : { kind: "scenario", name: v };
+  }
+  history.replaceState(null, "", location.pathname + location.search);
+}
+function applyDeepLink() {
+  const d = pendingDeepLink;
+  if (!d) return;
+  if (d.arch) { pendingDeepLink = null; window.archNav(null, d.arch); return; }
+  if (!labUser) { requireSignIn(); return; }  // keep it pending; sign-in re-applies
+  pendingDeepLink = null;
+  window.openExperiment(d.kind, d.name);
+}
+
+// The 3D world's handoff (embedded case) goes through here, so a signed-out
+// visitor who signs in from the prompt still lands on the experiment.
+window.consoleDeepLink = (d) => { pendingDeepLink = d; applyDeepLink(); };
+
 async function signedInRefresh() {
   await Promise.allSettled(SIGNED_IN_LOADERS.map(fn => fn()));
   // Deliberately NOT connectStream(). The loop started at boot never exits —
@@ -2179,6 +2209,7 @@ async function signedInRefresh() {
   // twice.
   renderSidebar();
   renderMain();
+  applyDeepLink();
 }
 
 window.labSignOut = () => {
@@ -13063,7 +13094,11 @@ if (GUIDE_ONLY) {
   // First paint drives the SAME list sign-in does, so the two cannot drift. The
   // stream is separate: its loop owns reconnection and must be started once.
   load().then(connectStream);
-  Promise.allSettled(SIGNED_IN_LOADERS.map(fn => fn())).then(renderMain);
+  readDeepLink();
+  // A deep link needs only the experiment list, not every panel — open it as
+  // soon as loadLaunchers lands so a visitor from the 3D world isn't kept waiting.
+  Promise.allSettled(SIGNED_IN_LOADERS.map(fn => fn === loadLaunchers
+    ? fn().then(applyDeepLink) : fn())).then(() => { renderMain(); applyDeepLink(); });
   renderUserBtn();
   applyAuthGating();
   gdInitWidth();

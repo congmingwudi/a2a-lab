@@ -290,3 +290,21 @@ def test_arch_3d_details_cites_sources():
         "plan/20-console-presentation-mode.md",
     ):
         assert ref in seg
+
+
+def test_tour_buttons_are_not_shadowed_by_the_next_build_chip():
+    # the "Next build" evidence chip carries class `next`; a bare `#tour .next`
+    # selector found the chip first and the tour could never reach its close card
+    js = (EST / "app.js").read_text()
+    assert "'#tour .next'" not in js and "'#tour .prev'" not in js
+    assert "'#tour .row .next'" in js
+
+
+def test_handoff_deep_links_into_the_console():
+    # full-screen tab (not embedded): the close card navigates the top window to
+    # /#open=scenario:<name> or /#arch=<level>; the console reads it at boot and
+    # holds it through sign-in
+    js, html = (EST / "app.js").read_text(), INDEX.read_text()
+    assert "'#open=' + encodeURIComponent('scenario:'" in js and "'#arch='" in js
+    assert "consoleDeepLink" in js and "window.consoleDeepLink" in html
+    assert "readDeepLink();" in html and "applyDeepLink();" in html
