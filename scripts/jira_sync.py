@@ -66,7 +66,11 @@ NOT_DONE_RE = re.compile(r"\bnot (started|done)\b|\boperator action\b|\bblocked\
 LEADING_DONE_RE = re.compile(
     r"^\s*(?:\*\*)?(done|shipped|complete|provisioned|deployed|live)\b", re.I
 )
-EXPLICIT_OPEN_RE = re.compile(r"\bnot (?:started|done)\b|\bblocked\b", re.I)
+EXPLICIT_OPEN_RE = re.compile(
+    r"\bnot (?:started|done|(?:yet )?(?:applied|run|performed|executed))\b|"
+    r"\b(?:has|have|had) not (?:yet )?run\b|\bblocked\b",
+    re.I,
+)
 BLOCKED_NEGATION_RE = re.compile(r"\b(?:not blocked|blocked on nothing)\b", re.I)
 OPERATOR_ACTION_RE = re.compile(r"\boperator action\b", re.I)
 OPERATOR_ACTION_RESOLVED_RE = re.compile(

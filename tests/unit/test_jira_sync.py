@@ -172,6 +172,8 @@ def test_ws19_original_item_two_state_keeps_done_marker():
         "**done** (code only; operator action still pending)",
         "**done** (operator action was applied; another operator action needed for prod)",
         "**done** (operator action was required; a second operator action rotates the key)",
+        "**done** (code only, not applied; apply is a deliberate operator action)",
+        "**done** (code); the prod operator action was required by D70 but has not run",
     ],
 )
 def test_done_marker_with_outstanding_operator_action_stays_open(state):

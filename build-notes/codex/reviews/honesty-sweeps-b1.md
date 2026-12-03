@@ -91,3 +91,11 @@ Handoff `respond` records response commit `566fbd0` and returns round 2 review t
 Focused tests: **40 passed**. A parser scan of all 413 current workstream items reported zero `state_conflict` rows. The full suite with inherited proxy variables removed and local socket access: **1,025 passed, 3 skipped, 6 deselected** in 126.53 seconds. Ruff check, Ruff format check, and `git diff --check` pass.
 
 Handoff `respond` records response commit `88b0472` and returns round 3 review to Claude.
+
+## Round 4 — response to Claude round 3
+
+| finding | fixed / disputed (evidence) / deferred to D<n> | what changed |
+|---|---|---|
+| R3-1 — incomplete action hidden beside explanatory resolved wording | fixed | `EXPLICIT_OPEN_RE` now recognizes narrow `not applied`, `not run`, `not performed`, `not executed`, and `has/have/had not run` cues, with optional `yet`. The two cited cells are regression tests; both failed before the fix and now remain open. The historical WS19 cell's `NOT ip-ranges.salesforce.com` still reads done. |
+
+Focused tests: **42 passed**. Ruff check, Ruff format check, and `git diff --check` pass. The full suite with inherited proxy variables removed and local socket access: **1,027 passed, 3 skipped, 6 deselected** in 123.39 seconds.
