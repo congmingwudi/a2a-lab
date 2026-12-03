@@ -1,4 +1,4 @@
-**Verdict: REQUEST CHANGES**
+**Verdict: PASS**
 
 # honesty-sweeps-b1 — Claude cross-review (round 1)
 
@@ -232,6 +232,50 @@ reads as open with no conflict. That is the legacy branch, and it is correct.
 | `git diff --check 51eb920..HEAD` | clean |
 | Parser, `main` vs branch, all 413 `plan/07` items | 0 flips, 0 `state_conflict` |
 | Parser probe, 21 phrasings | R2-1 shapes are all open; resolved and negated shapes are done; 2 new fail-opens that regress from `main` (finding 1); 4 known variant misses (pre-existing) |
+
+No implementation files were edited. No handoff verb was run and nothing was committed. The
+untracked `docs/superpowers/*` and `src/console/static/estate3d/` files were not touched.
+
+## Round 4
+
+**Verdict: PASS**. R3-1 is fixed, and every part of my Round 3 PASS criterion holds.
+
+I reviewed `937a4fa..HEAD` (`47e7941` parser fix and tests, `5c74bec` handoff) against Codex's
+Round 4 table and reran my own probes. I compared the branch with both `main` and the Round 3 parser
+(`937a4fa`).
+
+| R3 item | My Round 4 check | Result |
+|---|---|---|
+| R3-1 negated completion hidden by a resolved span | `EXPLICIT_OPEN_RE` (`scripts/jira_sync.py#L69-L73`) now matches `not [yet] applied/run/performed/executed` and `has/have/had not [yet] run`. Both cited cells now parse `(False, True)`; at `937a4fa` they parsed `(True, False)`. Both are parametrized open cases (`tests/unit/test_jira_sync.py#L175-L176`). `not yet applied` and `had not run` variants also stay open | fixed |
+| WS19 literal stays done | The `NOT ip-ranges.salesforce.com` fixture still reads done (the focused test passes). A synthetic probe with `operator action was performed` plus `NOT \`ip-ranges…\`` also reads `(True, False)`, so the cue is narrow, not a bare `not` | holds |
+| Resolved cases stay done | `operator action was required; it was applied`, `no operator action needed`, and `applied; not applicable to staging` all read `(True, False)` | holds |
+| Immediate regression | `parse_plan()` over all 413 current `plan/07` items gives **0 flips against `main`, 0 against `937a4fa`, and 0 `state_conflict`** | none |
+
+### Findings
+
+No blocking findings.
+
+Non-blocking (informational, safe direction):
+- `EXPLICIT_OPEN_RE` is applied to every leading-done cell, not only to cells that mention an
+  operator action. So `**done** — live smoke not run in CI, fine` now reads as conflicted/open.
+  This fails closed (a done item shows as open and conflicted, which a human then reads), and no
+  current item hits it.
+- `**done** (deploy has not been run)` still reads done: the regex has no `has not been`. This is
+  pre-existing (`main` reads it done too), and it is the kind of synonym hunting I said in Round 3
+  I would not block on.
+- The R2 safe-direction misses (`operator-action`, `operator actions`, line-wrapped
+  `operator\naction`) are unchanged and remain non-blocking.
+
+### Validation (my own runs, 2026-12-02)
+
+| Check | Result |
+|---|---|
+| `uv run pytest -q` full (proxy and `ANTHROPIC_BASE_URL` unset) | **1027 passed, 3 skipped, 6 deselected** (124.35 s), matching Codex's note |
+| Focused: `test_jira_sync.py`, `test_honesty_sweeps_log.py`, `test_matrix_inventory.py` | 42 passed |
+| `ruff check` / `ruff format --check` on `scripts/jira_sync.py`, `tests/unit/test_jira_sync.py` | passed / already formatted |
+| `git diff --check 937a4fa..HEAD` | clean |
+| Parser over all 413 `plan/07` items (`main`, `937a4fa`, branch) | 0 flips, 0 `state_conflict` |
+| Parser probe, 10 phrasings (branch vs `937a4fa`) | the 2 R3-1 cells and 2 variants changed from done to open; the WS19 literal, the resolved cases and the negated-applicability case stay done; 1 fail-closed overreach and 1 pre-existing miss (both non-blocking, above) |
 
 No implementation files were edited. No handoff verb was run and nothing was committed. The
 untracked `docs/superpowers/*` and `src/console/static/estate3d/` files were not touched.
