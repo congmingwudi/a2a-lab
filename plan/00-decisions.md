@@ -5744,3 +5744,53 @@ status register use dated workstream items and git delivery commits. WS7 is
 2026-07-28. A superseded workstream has no completion date; its successor
 records the delivered outcome. The architecture sweep's allowed status set
 includes `superseded` for this case.
+
+## 2026-12-02 — D128: Evidence depth and independent verification for Codex honesty sweeps
+
+**Context.** The 2026-12-02 Codex honesty sweeps found useful discrepancies,
+but their counts included path-only screens as audits, the architecture
+inventory counted headings and wrapped lines as claims, and reported issues
+were upheld only by the same agent that proposed them. Partial and superseded
+logs could be mistaken for complete current runs. Claude's independent
+comparison also found architecture omissions that a line screen could not see
+(`build-notes/claude/reviews/architecture-sweep-comparison-2026-12-02.md`).
+The plan critique is `build-notes/codex/reviews/honesty-sweeps-b1.md`.
+
+**Decision.** WS38 / `honesty-sweeps-b1` makes each new Codex run identify
+the claims it inventoried, the depth of each check, the primary evidence it
+attempted, and whether the run is complete or superseded. A path/reference
+existence check is screening; it cannot support a full audit claim. An
+unverifiable result follows a documented primary-evidence attempt and is an
+outcome, not a count bucket alongside audited claims. `complete` requires
+every inventoried claim to receive that attempt and all proposed findings to
+have an independent verdict. A different agent must uphold a finding before
+it enters a confirmed list. Uncertain or unavailable refutation remains
+`unverified` in `pending_refutation`; it never becomes a confirmed correction.
+The logger enforces record structure, stable IDs, count coverage and declared
+verdict evidence. It does not pretend that a string alone proves independence.
+
+The architecture mode also checks component coverage against the deployment
+table and target registry to find missing boxes or edges. Cross-mode
+workstream results are advisory only when complete and from the same source
+revision; item drift does not automatically change a high-level register row.
+The historical `jira_sync.parse_plan()` state parser is narrowed so a later
+mention of an already-performed operator action does not override a leading
+done marker, while a genuinely pending action remains open. Tests cover both.
+Numerical corrections state their counting method and dated source revision.
+
+**Scope boundary.** The 2026-12-02 architecture prose corrections were
+separately authorized after the read-only sweep. No new remediation mode is
+needed for this batch, and old same-agent logs remain legacy records rather
+than being retroactively marked independently verified. The source-claim
+corrections are already in `e7e34b8` and `945386a`; WS38 changes the Codex
+sweep contract and local logger/parser only. Claude workflows are out of
+scope. The settled implementation plan is
+`build-notes/claude/honesty-sweeps-b1-plan.md`.
+
+**Consequence.** A broad run may report fewer audited claims or remain partial
+until evidence and independent refutation are available. That is preferable
+to a complete-looking log whose count is only a source screen. No hosted
+deployment or org write is required for the skill and logger work.
+
+**Status.** DECIDED 2026-12-02; WS38; handoff batch `honesty-sweeps-b1`,
+implementer Codex, cross-reviewer Claude.

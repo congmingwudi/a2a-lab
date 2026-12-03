@@ -1,109 +1,121 @@
 # honesty-sweeps-b1 — make the Codex honesty sweeps verifiable
 
 **Proposer:** claude · **Critic / implementer:** codex · **Raised:** 2026-12-02
+**Settled scope:** D128 / WS38 · 2026-12-02
 
-Source: Claude's review of the Codex runs in `traces/workflows/` (local,
-gitignored) dated 2026-12-02 — matrix `22-47-13Z`, insights `22-46-04Z`,
-workstreams `22-46-05Z`, architecture `23-03-00Z` and the remediation log
-`architecture-corrections-2026-12-02T23-31-51Z`. The remediation was committed
-as `ad7dd59`.
+The four 2026-12-02 Codex runs are retained as legacy evidence, not silently
+upgraded to the new standard. Their reported issue collections contain **29
+entries**: 2 matrix discrepancies, 8 insight problems, 5 workstream item
+drifts, 1 workstream prose issue, and 13 architecture stale entries. These
+collections have different units and can overlap with per-claim classifications;
+the architecture log, for example, has 13 stale entries but only 7 assertions
+classified stale. See `build-notes/codex/reviews/honesty-sweeps-b1.md` and
+`build-notes/claude/reviews/architecture-sweep-comparison-2026-12-02.md`.
 
-Scope: `skills/honesty-sweeps/` (SKILL.md, the four `references/*.md`,
-`scripts/log_run.py`) and, for item 5 only, `scripts/jira_sync.py`. The Codex
-entry-point skills (`skills/<mode>/SKILL.md`) change only if a new mode is
-added. `.claude/workflows/*.js` is out of scope.
+The problem is verifiability: the architecture run labeled a 1,039-line screen
+`checked`, including headings and wrapped fragments, while 1,027 records had
+no primary-evidence check. The workstream run called all 407 items audited even
+though 402 only received a path check. Every reported issue used same-agent
+refutation. Partial and superseded runs lacked a reliable completion signal.
 
-## What the review found
+## Scope
 
-The findings were mostly real. Examples: the Path B note in `plan/02-matrix.md:28-34`
-contradicts `managed_backend.py:169-186`, WS31 items 4–7 are underclaimed, and
-D37 contradicts the "undocumented JWT flag" claim. The defects are in how the
-runs were verified and counted, not in what they found.
+Change `skills/honesty-sweeps/SKILL.md`, its four
+`references/{matrix,insights,workstreams,architecture}.md` files,
+`skills/honesty-sweeps/scripts/log_run.py`, focused tests, and
+`scripts/jira_sync.py` for the parser issue below. Keep the four entry-point
+skills unchanged unless they need a link to the shared contract. Do not edit
+`.claude/workflows/*.js` or reclassify historical logs in this batch. The
+separate source-claim corrections were applied in `e7e34b8` and `945386a`;
+no new edits to `plan/02`, existing `plan/07` items, or `config/insights.yaml`
+belong to this implementation.
 
-| # | Defect | Evidence in the logs |
-|---|---|---|
-| A | No independent refutation. All 37 confirmed findings across the four modes say `"method": "same-agent refutation", "result": "upheld"`. | All 8 insight problems share the same verification reason, word for word. |
-| B | The counts overstate the work. A path-existence screen is counted as an audit. | Architecture: `checked: 1039`, but 1,027 are `unverifiable` via "same-agent source screen" and only 5 got a live read. Workstreams: 402 of 407 are `recorded_state_preserved` via a path check. |
-| C | Remediation ran outside the contract. `references/architecture.md` says "Do not rewrite architectural prose". The remediation pass edited plan/09, plan/05, plan/10, README, config/diagrams.yaml and three drawio twins, and logged `kind: remediation` without going through `log_run.py`. | `architecture-corrections-…json` |
-| D | Partial and superseded runs look the same as complete ones. | `matrix-…22-11-14Z` is `{audited: 0}`. The `22-21-4x` runs audited 0–4 items. `23-02-40Z` and `23-03-00Z` are near-duplicates. |
-| E | The two modes disagreed on the same day. workstream-honesty found WS31 items 4–7 underclaimed, but architecture-sweep kept every register row as-is, WS31 included. | `workstreams.rows[]` are all `preserved` |
-| F | Corrections to numbers don't say how they counted. | The "8-line OpenAI Dockerfile" was corrected to "28 lines". The file has 28 lines including comments and 12 instructions, and it had 12 at `f91b709`. |
-| G | A parser artifact is reported as plan drift. `jira_sync.NOT_DONE_RE` matches `operator action` anywhere in a cell, so a cell that starts with **done** parses as not done. | WS19 item 2, `plan/07-workstreams.md:3167` |
+## Implementation contract
 
-## Proposed changes
+1. **Claim inventory and evidence depth.** Give every claim a stable ID and
+   distinguish `screened` from `audited` on each per-claim record. A path or
+   reference-existence check is screening. `audited` requires reading primary
+   code, a measured run/result anchor, or read-only live state, or recording a
+   specific attempted primary check that leaves the claim unverifiable. Treat
+   `unverifiable` as an outcome, not a separate depth bucket. For architecture,
+   extract actual assertions rather than every text line: exclude headings and
+   join wrapped clauses. Add a component-coverage pass from the L6 deployment
+   table and `config/targets.yaml` so missing boxes and edges can be found.
+   Workstream items, high-level register rows and drawing checks keep distinct
+   inventories and counts; matrix and insights each keep their own claim IDs.
 
-1. **Independent verification (A).** Every proposed finding gets a refuter
-   that is not the agent that raised it. The refuter gets the claim, the raw
-   source and the cited evidence, not the auditor's conclusion. It defaults to
-   *refuted* when uncertain and must give a reason specific to that finding,
-   naming the lines it reread. If no independent agent is available:
-   - record `verification.result: "unverified"`, not `"upheld"`;
-   - write the unverified findings to a separate `pending_refutation` list in
-     the log, so Claude can refute them through a handoff;
-   - never count an unverified finding as confirmed.
+2. **Independent refutation.** A proposed discrepancy is `unverified` until a
+   different agent reviews that finding's raw claim and cited source lines.
+   A refuter returns `upheld`, `refuted` (with a counterexample), or
+   `unverified` (uncertain or unable to check), with its identity, the exact
+   finding ID, specific reasoning, and file/line or run evidence. An uncertain
+   result is never treated as refuted or confirmed. When an independent agent
+   is available and permitted, use it; otherwise put the finding ID in
+   `pending_refutation` and route it through the joint handoff. Do not count a
+   same-agent reread as confirmation. The logger validates the recorded fields
+   and disallows a confirmed issue without an independent `upheld` verdict;
+   it cannot prove agent independence from a string alone. Document the
+   fallback handoff with an example.
 
-   Define this as a schema rule in SKILL.md's common contract. Have `log_run.py`
-   reject a `confirmed_*` / `stale` entry whose `verification.method` is
-   same-agent and whose `result` is not `unverified`.
+3. **Run completeness and supersession.** Every new log has `complete: bool`,
+   `inventoried_ids`, and explicit `screened_ids`, `audited_ids`, and
+   `unaudited_ids` (or a mode-specific equivalent whose disjoint union exactly
+   equals the inventory). Reject duplicate or missing IDs and mismatched
+   summary counts. `complete: true` means **every inventoried claim received
+   the evidence attempt in item 1** and no finding remains in
+   `pending_refutation`; a mere path screen cannot complete an audit. A run
+   with all claims screened and none audited is a valid *partial* log, with
+   `complete: false`. `supersedes` names an existing log when a run replaces it;
+   summaries identify superseded runs rather than treating them as current.
+   Validate mode-specific claim arrays, workstream item/register rows and
+   drawing inventories separately.
 
-2. **Honest counts (B).** Split the count into `screened` (parsed, plus a
-   path or mechanical check) and `audited` (checked against primary evidence:
-   code read, a run or result anchor, or a read-only cloud call). Every
-   per-claim record carries `depth: screened | audited`. The summary to the
-   user leads with `audited`. `log_run.py` checks that `audited` equals the
-   number of `depth: audited` records.
+4. **Workstream parser ambiguity.** `jira_sync.parse_plan()` remains the
+   historical local inventory parser. Its current `NOT_DONE_RE` treats the
+   phrase `operator action` anywhere in a state cell as open. Separate the
+   leading recorded state from explanatory prose, and flag contradictions for
+   evidence review. Narrow the override to an actual outstanding action:
+   `**done** (the operator applied it; operator action was required)` may be
+   done, while `**done** (code only; operator action still pending)` must stay
+   open. Include the WS19 item 2 text and both counterexamples in tests. A
+   sweep classifies parser ambiguity separately from an evidence-proven plan
+   drift. Do not query or write Jira.
 
-3. **Remediation as a declared mode (C).** Add `architecture-remediation`
-   to `MODES` and write a `references/remediation.md` that:
-   - requires `sourceSweep` to name an existing log, and allows applying only
-     findings whose verification result is `refuted: false`;
-   - lists the allowed edit surfaces (the surface named in each finding's
-     `where`, plus the drawio twin and regenerated outputs);
-   - requires `arch_drawio.py check` and the diagram tests to pass;
-   - records `needsConsoleRebuild`.
+5. **Cross-mode status reconciliation.** An architecture run may use the newest
+   **complete** workstream-honesty log only when its source revision matches
+   the current plan. A prior item drift triggers an explicit register-row
+   rationale, but does not itself change high-level status. If no applicable
+   log exists, the architecture audit still runs from primary evidence.
+   WS31's item corrections coexist with its `delivered` register state.
 
-   It stays opt-in. A sweep never chains into it unless the operator asks.
-   The alternative is to forbid prose edits everywhere. Settle which one
-   at critique.
+6. **Numerical claims.** A correction names its counting method and, when the
+   claim is historical, checks the dated source revision. The OpenAI Dockerfile
+   at `f91b709` and now has 28 physical lines, 12 nonblank noncomment lines,
+   and **9 Dockerfile instructions**; `ENV` has three continuation lines.
+   The source insight was corrected in `945386a`.
 
-4. **Run hygiene (D).** Every log has `complete: bool`. A log that is not
-   complete lists `unaudited_ids`. `supersedes` is set when a run redoes an
-   earlier one. `log_run.py` refuses `audited: 0` unless `complete: false`,
-   and refuses `complete: true` when `audited + unverifiable < inventoried`.
+## Exclusions and boundaries
 
-5. **Parser trap (G).** In workstream-honesty, when the state cell starts with
-   `done`/`✅` but `parse_plan()` returns `done: false`, classify the item as
-   `parser_drift`, not `confirmed_drift`. Then fix the cause in
-   `scripts/jira_sync.py`: a leading **done** marker wins over a later
-   `NOT_DONE_RE` match. Add a unit test that uses the WS19 #2 text. jira_sync
-   is historical (D127), but `parse_plan()` is still the sweep's inventory, so
-   the fix is in scope.
-
-6. **Cross-mode reconciliation (E).** architecture-sweep reads the newest
-   complete workstream-honesty log from the same day, if there is one. When
-   that log has an item drift for a workstream, the register row must be
-   re-audited explicitly. It may not be preserved by default, and the log
-   records the outcome either way.
-
-7. **How numbers are counted (F).** A correction to a number names its
-   counting method (lines / non-comment lines / instructions, the rows a query
-   returned) and checks the historical value at the commit the claim dates
-   from.
+The user-authorized architecture corrections were a separate task after the
+read-only sweep. `references/architecture.md` prohibits prose edits **during
+the sweep**, not later authorized corrections. Do not add an
+`architecture-remediation` mode in this batch. A future optional remediation
+workflow may be proposed separately; it must link source finding IDs,
+authorization and validation, and cannot retroactively call the legacy
+same-agent findings independently verified.
 
 ## Definition of done
 
-- `uv run pytest -q` stays green, plus new unit tests for the `log_run.py`
-  checks (1, 2, 4) and the `jira_sync` fix (5).
-- One fresh Codex run of `matrix-honesty-sweep`, the smallest mode, logged
-  under the new schema, shows `depth` per record, `complete`, and either
-  independent verification or `pending_refutation`.
-- No edits to `plan/02`, `plan/07` or `config/insights.yaml` in this batch.
-  The open corrections from the 2026-12-02 runs are a separate batch, applied
-  after the comparison with Claude's sweep.
-
-## Open for critique
-
-- Item 3: a remediation mode, or a ban on prose edits?
-- Item 1: can the Codex sandbox spawn an independent refuter? If yes, name the
-  mechanism in SKILL.md. If no, `pending_refutation` plus a handoff becomes
-  the standard path, and it needs a `handoff` example.
+- `uv run pytest -q` stays green. Add focused logger tests for count/ID
+  coverage, depth, independent verdict, pending refutation, completeness and
+  supersession, plus parser tests for the three state-cell cases above.
+- Run one fresh full `matrix-honesty-sweep` under the new schema: every current
+  inventory ID (the previous run counted 41), evidence depth per claim,
+  explicit completeness, and independent verdicts or a visible partial log
+  with pending findings. A partial result is reported as partial, never as a
+  complete audit.
+- Rerun the Codex reviewer probes and synthetic harness, labeling the
+  historical readiness probe's expected red result. Keep synthetic replay
+  separate from live evidence.
+- Record the validation and any limits in implementation notes for Claude's
+  cross-review. No deploy or org write is part of this batch.

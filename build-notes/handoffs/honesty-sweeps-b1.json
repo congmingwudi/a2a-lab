@@ -3,12 +3,12 @@
   "title": "Make the Codex honesty sweeps verifiable",
   "proposer": "claude",
   "critic": "codex",
-  "implementer": null,
-  "station": "settle",
-  "holder": "operator",
+  "implementer": "codex",
+  "station": "implement",
+  "holder": "codex",
   "round": 0,
   "verdict": "request-changes",
-  "adr": null,
+  "adr": "D128",
   "files": {
     "plan": "build-notes/claude/honesty-sweeps-b1-plan.md",
     "notes": {},
@@ -30,6 +30,13 @@
       "verdict": "request-changes",
       "file": "build-notes/codex/reviews/honesty-sweeps-b1.md",
       "round": 0
+    },
+    {
+      "ts": "2026-12-03T04:50:59+00:00",
+      "agent": "operator",
+      "action": "settle",
+      "adr": "D128",
+      "implementer": "codex"
     }
   ]
 }
