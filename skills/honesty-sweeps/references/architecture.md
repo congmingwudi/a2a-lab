@@ -1,0 +1,17 @@
+# Architecture sweep
+
+Inventory architectural assertions about hosting, identity, dependencies, schedules, storage, and manual versus automatic operation in `plan/09-deployment-map.md` (all levels), `plan/05-observability.md`, `plan/01-architecture.md`, `plan/10-operations.md`, `config/diagrams.yaml`, the `*_DIAGRAM` constants and Details panes in `src/console/static/index.html`, and README's deployment description. Use one entry per assertion. Exclude pure historical rationale. Drawing twins are checked mechanically below.
+
+Check each assertion against the creator under `deploy/`, the L6 deployment table, code imports and client construction, and **read-only** live AWS/GCP/Azure state if credentials are available. A script proves an intended creation path, not that it currently runs. Classify `accurate`, `stale`, or `unverifiable`. For stale findings, specify the exact surface and proposed replacement, then independently try to refute it: the text might deliberately describe a local fallback, or the supposed replacement might still be planned. Do not rewrite architectural prose as part of this sweep.
+
+## Dated workstream register
+
+Inventory every `## WS<n>` in `plan/07-workstreams.md` and its row in `config/workstream_status.yaml`; missing rows are drift. Audit each high-level status against exact scope, exit criteria, code, deployment evidence, and measured results. Status choices are `complete` (agreed scope closed), `delivered` (usable result shipped with named follow-up or exit check), `in-progress`, `blocked` (external dependency prevents completion), and `superseded` (scope moved to a named successor). Do not use Jira arithmetic. Ambiguity preserves the recorded state. A `completed` date requires a dated source; today's audit date is never a substitute.
+
+Refute each proposed status correction independently. Apply only verified corrections to `config/workstream_status.yaml` in one edit pass, rereading the current row first and preserving unrelated fields and edits. Set `updated` to today's local calendar date for changed rows. Set `completed` only from a proven date. Validate YAML and record updated and skipped IDs. A changed register requires a full console image rebuild to publish; report `needsConsoleRebuild`, but do not deploy during the sweep.
+
+## Drawing twins
+
+Run `uv run python scripts/arch_drawio.py status --json`. For every drawn level or figure marked stale, missing labels, or SVG older than source, read `docs/architecture/STYLE.md` and the current Mermaid source. For levels, use the first Mermaid fence in the corresponding `plan/09` section; for figures, use `console.figures.all_figures()`. Update its `.drawio` to match nodes, edges, labels, and subgraphs while preserving the unaffected layout. Render to PNG and inspect for overlaps or clipping. Build each corrected SVG with `scripts/arch_drawio.py build <id>`. After all builds, stamp sequentially with `scripts/arch_drawio.py stamp <ids>` and run `check`. A shared manifest must not be stamped concurrently. Report undrawn, failed, refused, and stamped IDs. If required drawing tools are unavailable, record the limitation and keep the item open; do not claim it is fixed.
+
+Result fields: `checked`, `stale`, `unverifiable`, per-assertion findings and verification, `workstreams` (checked, corrections, applied, needsConsoleRebuild), and `drawings` (redrawn, refused, failed, undrawn, check).
