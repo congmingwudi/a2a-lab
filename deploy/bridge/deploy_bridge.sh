@@ -7,8 +7,9 @@
 # WHY NOT API GATEWAY, since every other hosted lab component uses it (D23,
 # D28, D41): an HTTP API's integration timeout maxes at 30s and is not
 # adjustable — the 29s account quota that IS adjustable governs REST APIs
-# only. The bridge's client timeout is 45s (plan/01-architecture.md, Path A
-# budget chain: action ~85-90s -> Apex 110s -> bridge 45s), so the gateway
+# only. The bridge's client timeout is 45s by default and up to 110s per target
+# (plan/01-architecture.md, Path A budget chain: action ~85-90s -> Apex 110s ->
+# bridge 45s default; config/targets.yaml options.timeout), so the gateway
 # pattern would silently cut Path A's sync research depth by 15s. An ALB's
 # idle timeout is a configurable attribute, so the measured budget survives
 # the move off the laptop. The shim keeps API Gateway because its work fits
@@ -35,8 +36,8 @@ CLUSTER=a2alab
 TASK_ROLE=a2alab-bridge-task          # must match deploy/bridge/gcp_federation.sh
 EXEC_ROLE=a2alab-bridge-exec
 CONTAINER_PORT=8100
-# Above the bridge's own 45s client timeout with headroom for connection
-# setup, and still well under Apex's 110s. The whole point of this host.
+# Above the bridge's per-target client timeouts (45s default, 110s max) with
+# headroom for connection setup; Apex's 110s callout is the real ceiling. The whole point of this host.
 ALB_IDLE_TIMEOUT=120
 SKIP_BUILD="${1:-}"
 

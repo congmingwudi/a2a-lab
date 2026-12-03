@@ -145,7 +145,7 @@ runtimes are cents/day. ECR storage negligible.
 
 ---
 
-## WS2 — Google ADK on Agent Engine (next up)
+## WS2 — Google ADK on Agent Engine
 
 **Goal:** a Gemini-brained ADK research agent hosted on Vertex AI Agent
 Engine (Gemini Enterprise Agent Platform), reachable natively over A2A —
@@ -3160,7 +3160,7 @@ is the how.
 | # | Item | State |
 |---|---|---|
 | 1 | Confirm the Aurora tables feed the connector cleanly and document which jsonb fields Tableau needs flattened | **done** (2026-08-07) — survey of the live store: `lab.trace_events` is 2,977 rows over 8 protocols / 53 targets, and every column Tableau groups/filters on is already a top-level scalar (protocol, target, status, latency_ms, ts_at, source, D13). The only jsonb columns are `request/response_payload_raw` — raw wire payloads for drill-down, which the aggregate dashboard does not flatten. No schema change |
-| 2 | **Scoped 5432 ingress (D69):** a TLS-only security group opening the cluster endpoint to Salesforce Data Cloud IP ranges + the MCP server only | **done** (scripted 2026-08-07, IP source corrected 2026-08-08 per D70; apply is a deliberate operator action) — `deploy/obs/deploy_datacloud_ingress.sh` opens 5432 on `a2alab-aurora-sg` to the tenant's **eu-central-1** egress `/32`s only, pinned in `config/salesforce_ip_ranges.yaml` from the **"IP Addresses Used by Data 360 Services"** help article — NOT `ip-ranges.salesforce.com`, whose `/23` app-fabric range the connector does not egress from (D70); `--verify` checks every pinned `/32` is authorized on the SG (the article has no JSON manifest to diff), `--tls` enforces `rds.force_ssl=1`, `--revoke` reverses. Sources `aws_preflight.sh`. NOTE: the MCP server uses the Data API, so 5432 opens to the Data Cloud CIDRs alone, not the MCP server |
+| 2 | **Scoped 5432 ingress (D69):** a TLS-only security group opening the cluster endpoint to Salesforce Data Cloud IP ranges + the MCP server only | **done** (scripted 2026-08-07, IP source corrected 2026-08-08 per D70; the operator applies it deliberately, and the twelve pinned /32 rules were confirmed on the SG 2026-12-02) — `deploy/obs/deploy_datacloud_ingress.sh` opens 5432 on `a2alab-aurora-sg` to the tenant's **eu-central-1** egress `/32`s only, pinned in `config/salesforce_ip_ranges.yaml` from the **"IP Addresses Used by Data 360 Services"** help article — NOT `ip-ranges.salesforce.com`, whose `/23` app-fabric range the connector does not egress from (D70); `--verify` checks every pinned `/32` is authorized on the SG (the article has no JSON manifest to diff), `--tls` enforces `rds.force_ssl=1`, `--revoke` reverses. Sources `aws_preflight.sh`. NOTE: the MCP server uses the Data API, so 5432 opens to the Data Cloud CIDRs alone, not the MCP server |
 | 3 | `lab_reader` role hardening for federation: schema-scoped read-only grants over `lab.*`, `statement_timeout` + row caps in DB settings, password in Secrets Manager (D39/D45); applied via `scripts/pg_migrate.py` as owner (D46) | **done** (2026-08-07) — posture codified in `observability.pg.ROLE_GRANTS` and applied live by `pg_migrate.py`: read-only, 15s statement_timeout (Postgres has no per-role ROW cap — the honest control), and a new `CONNECTION LIMIT 15` (was unlimited). Reuses the D23 role, no new credential. This also fixed the D46 gap: the reader's posture existed only by hand, un-reproducible from the repo |
 | 4 | Update `src/observability/pg.py` posture note + `plan/09-deployment-map.md` in the SAME change as the SG — the store no longer claims closed ingress | **done** (2026-08-07) — `pg.py` docstring rewritten (the Data API path no longer claims a closed door); `plan/09` updated across L0 estate (a return edge + Data 360/Tableau box), L5 obs (the second reader + its state), the L6 code→deploy table (two rows), and "Why not, in one place" (the 5432 exception). Runbook §8 also updated |
 | 5 | Create the Data 360 `AwsRdsAuroraPostgres` connection to the Aurora store as `lab_reader` | **done** (2026-08-08) — connection `A2A_Lab_Obs_Aurora` created and Test Connection returns "Connection was established." Created in the **Setup UI**, not by REST: the connector has no documented `POST /ssot/connections` body (D69 item 4's "API-creatable" claim was wrong — corrected in D70), and blind body-probing a prod org risks orphaning a real connection. The long failure was the IP-source/region diagnosis in item 2 / D70, not the connection itself |
@@ -3807,14 +3807,16 @@ the shim and bridge as comparison arms. Inbound first, on `A2ALab_Research_Assis
    confidentiality, navigation, role, and trace-evidence findings into the implementation plan.
 3. ⏳ Add a keyboard-reachable Agent Memory section launcher plus shortcuts on both customer-memory
    experiments, with no signed-out entry point.
-4. ⏳ Build the declarative eight-scene presentation controller, responsive scene rail, semantic
+4. ✅ Build the declarative eight-scene presentation controller, responsive scene rail, semantic
    system map, evidence labels, reduced-motion behavior, and focus-safe Exit/Escape navigation.
-5. ⏳ Build the role-aware Claude-teaches/OpenAI-recalls handoff: preserve the valid customer,
+5. ✅ Build the role-aware Claude-teaches/OpenAI-recalls handoff: preserve the valid customer,
    enable Memory, load the existing prompt, expose generation-aware trace guidance, and never send.
-6. ⏳ Correct the authoritative scenario and Details copy to the measured registration ×
+6. ✅ Correct the authoritative scenario and Details copy to the measured registration ×
    server-resolved customer owner × category boundary and the face-owned isolation result (D115).
-7. ⏳ Browser interaction evidence and Product Design QA pass against the approved target in Canvas
-   light/dark at desktop and narrow widths; retain pending until cross-review/deploy closes the batch.
+7. ✅ Browser interaction evidence and Product Design QA pass against the approved target in Canvas
+   light/dark at desktop and narrow widths. Items 4–7 shipped in the full console rebuild of
+   2026-11-13 (nine scenes at deploy; evidence `build-notes/codex/reviews/ws31-b1.md`, deployed
+   section).
 8. ⏳ Cross-review the implementation with Claude, then full-rebuild/deploy the console and smoke
    section entry, both handoffs, viewer behavior, and narrow layout. Deployment is operator-owned.
 

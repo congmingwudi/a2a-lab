@@ -1,15 +1,15 @@
 {
   "L0": {
-    "mermaid_sha256": "cf4da9bb21d162c37ed40c1be2c863bc696b3eed661b8e530844644e595704ed"
+    "mermaid_sha256": "36c04cc2821fd4232eac48d9f2867c12c6c5cec709b6eebe7c825f98810b0241"
   },
   "L0.5": {
-    "mermaid_sha256": "79d9867d36ae95c091b89e642220f0c3ac841c0c65385c58bc186670ef8a9bf1"
+    "mermaid_sha256": "46bb895783f98ac000ec45c3924ec956b12848fb8df23842ad4e5da05db12b77"
   },
   "L1": {
-    "mermaid_sha256": "20efc4650c5579e171bf79baffd6b17e76defc24a8ee4b91f619558310b8dff1"
+    "mermaid_sha256": "bb491f024824174bb932bcf8904e9ea2ad639593fbd16605a29f4b13e19a6352"
   },
   "L2": {
-    "mermaid_sha256": "a516a92e8e56c6577e8a50755013b9c43c5fc335f622f00486cd1abed6dab8e8"
+    "mermaid_sha256": "fcf52a854f5eda37b005167e9b4b18e86a1630ba0ef7b65f0cfd1171b79bd260"
   },
   "L3": {
     "mermaid_sha256": "6f72c637d7f729f24241d32f8977299aedfb6950087b1c6053149bed74d41afe"
@@ -18,7 +18,7 @@
     "mermaid_sha256": "04aba75fcd4c566be6c0bacbe1b2cdd4186b4cec53bd5abb4f36087818d7fdba"
   },
   "L5": {
-    "mermaid_sha256": "e0331ced186effa8b7fe3efe37187ded9c21feb265ce8496101c395ca99cf8f7"
+    "mermaid_sha256": "ba84c343f255ee0a945dc0a0ebf12aa2c5ddce4defd11254df4ae87c11cfafa9"
   },
   "L5.5": {
     "mermaid_sha256": "7b117ce9bd3d886bb3627362cc7c719c915c4fcddffd4a82e47956cccf0fc0ef"

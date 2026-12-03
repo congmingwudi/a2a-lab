@@ -3341,8 +3341,9 @@ function backBtnHtml() {
 // static/memory-presentation/ are the org's own Data 360 setup pages, cropped so
 // no record id, user name or customer row is visible.
 // ---------------------------------------------------------------------------
-// Scene 1: the whole story on one page. Agentforce is dashed because it is the
-// NEXT build in this category, not a measured path.
+// Scene 1: the whole story on one page. All three faces are measured paths
+// (D121/WS33): Claude and OpenAI through the generic REST memory seam, Agentforce
+// through the deterministic Apex -> bridge /memory/turn hook.
 const AGENT_CONTEXT_DIAGRAM = `flowchart LR
   C["Claude agent<br/>Anthropic · customer-memory face"]
   O["OpenAI agent<br/>OpenAI · customer-memory face"]
@@ -3508,7 +3509,7 @@ const MEMORY_PRESENTATION_SCENES = [
   {
     title: "One agent context in Data 360",
     lede: "Agents on different platforms write to and read from the same Agentic Memory, and every read carries the live unified customer from a real-time data graph.",
-    evidence: ["Verified", "Next build"],
+    evidence: ["Verified"],
     figure: "AGENT_CONTEXT",
     figureLabel: "The architecture behind it",
     nodes: [],
@@ -4005,7 +4006,7 @@ const BRIEF_META = {
   observability: {
     label: "Observability analysis",
     blurb: "What the <b>observability analyst</b> found in the harvested platform logs — the lab's own "
-         + "experiment telemetry across all seven platforms (Agentforce, Claude, OpenAI, ADK, Foundry, Strands, LangGraph).",
+         + "experiment telemetry across all seven platforms (Agentforce, Claude, OpenAI — SDK and Agents API — ADK, Foundry, Strands, LangGraph).",
     emptyHint: "The analyst is a PAUSED deployment, so it only runs when you hit Analyze in the sidebar.",
     diagram: () => OBS_ANALYST_DIAGRAM,
     details: `### What writes this brief
@@ -4028,7 +4029,7 @@ permission prompt, so a tool evaluated as "ask" stalls the session indefinitely 
 ### What it analyses, and where the brief lands
 
 The harvested execution logs in \`lab.obs_sessions\` and \`lab.obs_events\` — sessions, turns, tool calls,
-token usage and errors from the agent platform sources in the default sweep (Agentforce, Claude, OpenAI SDK/Responses, OpenAI Agents API, ADK, Foundry, Strands and LangGraph via LangSmith; the coding-agent and infra sources are not platform columns). The Agents API source reports blocked until its read-only key and agent are configured (D123). This is the telemetry of what the **experiments** did.
+token usage and errors from the agent platform sources in the default sweep (Agentforce, Claude, OpenAI SDK/Responses, OpenAI Agents API, ADK, Foundry, Strands and LangGraph via LangSmith; the coding-agent and infra sources are not platform columns). The Agents API source harvests with its own read-only key from the harvest secret; the first hosted run on 2026-12-01 collected 10 sessions, 140 events and 44 OTLP spans with history, usage and trace coverage complete (D123/WS35, plan/03-results.md). Without that key or the saved agent id it reports blocked rather than empty. This is the telemetry of what the **experiments** did.
 
 Briefs are written to \`lab.obs_briefs\` with \`kind='observability'\`. The cost sentinel writes to the same
 table with a different kind; each tab shows only its own.
@@ -4081,7 +4082,7 @@ preview A2A surface at all, so its honest shape is one session per deployed engi
 events, rather than one session per turn.
 
 The **Harvest** button fires the harvest Lambda and polls for the timestamps to move (D54); a full
-nine-source sweep (seven agent platforms plus the two coding sources) runs longer than a browser
+ten-source sweep (eight agent-platform sources, OpenAI counting twice for the SDK and the Agents API, plus the two coding sources) runs longer than a browser
 request may stay open.`;
   return `<div class="flow">
     ${figureHtml("obsDashFig", "The architecture behind it")}
@@ -4631,7 +4632,7 @@ window.harvestObs = async ev => {
 // Watch lab.obs_harvest for platforms whose last_harvest_at is newer than the
 // moment we fired. Each one lands independently, so the panel fills in as they
 // finish rather than all at once — which is also the honest picture of what a
-// nine-source sweep is doing.
+// ten-source sweep is doing.
 // Read a JSON response, or explain what actually answered.
 //
 // When something upstream replies instead of the app — the load balancer's 504

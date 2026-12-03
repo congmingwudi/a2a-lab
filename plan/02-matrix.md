@@ -25,14 +25,16 @@ plan/03-results.md.
 | A2A | **via-shim** | Claude as A2A client → `agentforce-a2a` shim (:8023) → Agent API |
 | A2A (Agentforce pilot inbound) | **native** (pilot, D106) | lab harness A2A client → `agentforce-a2a-native` → `api.salesforce.com/einstein/ai-agent/a2a/<bot_id>`, no shim. First measured 2026-11-03 from the lab harness. The Claude agent's `ask_agentforce_a2a_native` tool is wired under both backends (D109, the console's `a2a-native` channel). Measured end to end on 2026-11-03 from all five toggle scenarios on the hosted runtimes (Claude managed and AgentCore, ChatGPT, Strands, ADK; plan/03-results.md, WS29 item 17). The four runs whose envelope was captured each returned a 1.0 `Task` already `COMPLETED`; the ADK run's envelope was not recorded (Agent Engine keeps its hops in-container). The Task-polling fallback is still unexercised |
 
-Claude backend note: the **Agent API (REST)** Path B cell runs under either
-`CLAUDE_BACKEND=managed` (CMA custom tool, host-side execution) or `sdk`
-(in-process SDK MCP tool) — record which backend produced each result row. The
-**A2A** cell is `sdk`-only: `ask_agentforce_a2a` → `af_channel.ask_via_shim` is
-wired in `sdk_backend.py` alone, and `setup_managed_agent.py` provisions the
-managed agent with `ask_agentforce` only (D28 scopes the A2A channel to the
-self-hosted backends). Under the default managed backend the sole
-Claude→Agentforce path is the GA Agent API, not A2A-via-shim.
+Claude backend note: every Claude Path B cell runs under either
+`CLAUDE_BACKEND=managed` (CMA custom tools, executed host-side) or `sdk`
+(in-process SDK MCP tools), so record which backend produced each result row.
+The **Agent API (REST)** cell is `ask_agentforce` under both. The **A2A** cell
+(`ask_agentforce_a2a` → `af_channel.ask_via_shim`) was `sdk`-only until D109
+(2026-11-03). D109 added it to the managed backend as a host-side custom tool
+(`managed_backend.py`, provisioned by `setup_managed_agent.py`) alongside
+`ask_agentforce_a2a_native`, so all three Agentforce channels now exist under the
+default managed backend. Salesforce credentials still never enter the managed
+sandbox (D28).
 
 ## Local loopback cells (protocol plumbing proof, no external platforms)
 
@@ -151,8 +153,10 @@ interop.
   Session Tracing/audit collection is enabled in Setup (enabled during the
   same run: queries went live in ~10 min and the first pull delivered 3
   sessions / 9 interaction events). At this historical run, OpenAI's Agents
-  SDK traces had no read API; D123 adds a separate Agents API session/OTLP
-  source, with live export entitlement still unverified. The coverage panel renders each platform's live
+  SDK traces had no read API. D123 adds a separate Agents API session/OTLP
+  source, and its export is now verified: the 2026-12-01 hosted harvest collected
+  10 sessions, 140 events and 44 OTLP spans with zero source errors
+  (plan/03-results.md, WS35). The coverage panel renders each platform's live
   harvest state.
 - Anti-pattern remediation pass (D37, 2026-07-24): all eight self-audited
   debts shipped (F1 hosted credentials → Secrets Manager, F2 trace

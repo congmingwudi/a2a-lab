@@ -22,7 +22,7 @@ artifacts. Read down until you have the detail you need, then stop.
 - **L2** — Path A end to end: Salesforce reaches out
 - **L3** — Path B end to end: the platforms reach into Salesforce
 - **L4** — identity: who authenticates as what, and which way federation runs
-- **L5** — observability: seven interiors, one store
+- **L5** — observability: eight interiors, one store
 - **L5.5** — DNS: the public hostnames, and what each one is for
 - **L5.7** — scheduled and long-running processes (the async inventory)
 - **L5.8** — the cross-region Zero Copy path: data residency and a real latency measurement
@@ -73,6 +73,12 @@ flowchart TB
     Z3["Obs: App Insights gen_ai spans"]
   end
 
+  subgraph OAI["OPENAI — Agents API (WS35/D123)"]
+    O1["Agent: saved research agent<br/>provider-run managed sessions"]
+    O2["In: Agents API sessions · Out: ask_agentforce<br/>required action, executed lab-side"]
+    O3["Obs: session history + OTLP trace export"]
+  end
+
   subgraph HK["HEROKU — LangGraph (WS4/D77)"]
     H1["Agent: LangGraph ReAct twin<br/>one web dyno, 3 faces by path"]
     H2["In/Out: REST · MCP · A2A (fire-then-poll)"]
@@ -82,7 +88,7 @@ flowchart TB
   subgraph AWS["AWS — the lab's OWN infrastructure, and three agents"]
     direction TB
     A1["Agents: Claude + OpenAI + Strands SDK twins<br/>Bedrock AgentCore, IAM data plane"]
-    A2["Bridge — Path A's front door<br/>ECS Fargate, 45s budget"]
+    A2["Bridge — Path A's front door<br/>ECS Fargate, per-target timeout (45s default)"]
     A3["Protocol faces ×14<br/>REST · MCP · A2A, one process"]
     A4["Shims + fan-out<br/>Lambda + API Gateway"]
     A5[("Aurora Postgres<br/>traces · obs · briefs · state")]
@@ -95,18 +101,21 @@ flowchart TB
   DRV ==> AZ
   DRV ==> AWS
   DRV ==> HK
+  DRV ==> OAI
 
   SF <-->|"consults, both directions"| ANT
   SF <--> GCP
   SF <--> AZ
   SF <--> AWS
   SF <--> HK
+  SF <--> OAI
 
   SF4 -.->|"harvested"| A5
   AN3 -.-> A5
   G3 -.-> A5
   Z3 -.-> A5
   H3 -.-> A5
+  O3 -.-> A5
   A5 -.->|"reads"| DRV
   A5 -.->|"Zero Copy, 5432/TLS"| SF5
 ```
@@ -116,7 +125,10 @@ flowchart TB
 experiment names, and every hop's raw wire bytes come back to it. Below it are
 the seven agent platforms, each showing the three things that actually matter for
 interop: **what agents live there**, **which protocols it speaks in and out**,
-and **what its own execution logs expose**.
+and **what its own execution logs expose**. OpenAI appears in two shapes: its
+Agents SDK twin runs on AgentCore inside AWS, and since WS35 (D123) a saved
+Agents API agent runs provider-hosted in OpenAI's own project — the same
+SDK-vs-managed split Claude shows between AgentCore and Managed Agents.
 
 **The two asymmetries worth seeing immediately.** Salesforce sits in the middle
 of the platform row because it is the hub every other platform consults, in both
@@ -179,6 +191,7 @@ flowchart TB
   end
 
   subgraph OAI["OpenAI platform"]
+    OAIAGENT["Agents API saved agent<br/>managed sessions (WS35/D123)"]
     OAIAPI["Responses API<br/>(stored 30 days)"]
   end
 
@@ -202,6 +215,8 @@ flowchart TB
   BRIDGE --> FOUNDRY
   BRIDGE --> AF
   BRIDGE --> LG
+  BRIDGE -->|"openai-agents-api (reverse)"| OAIAGENT
+  CONSOLE -->|"openai-agents-api (forward)"| OAIAGENT
   LG -->|"consult"| SHIM
   CONSOLE -.->|"A2A ingress /broker1/ · stopped"| BROKER
   BROKER -.->|"consult (unproven end to end)"| FACES
@@ -220,13 +235,15 @@ flowchart TB
   OBS -.->|"Strands: AWS/Bedrock meters<br/>+ runtime access log"| RUNTIMES
   OBS -.->|"OpenAI: GET /v1/responses/{id}<br/>for ids the lab captured"| OAIAPI
   OBS -.->|"LangSmith runs (WS4/D77)"| LSM
+  OBS -.->|"Agents API sessions · turns · traces"| OAIAGENT
   TUNNEL -.-> LOCAL
 ```
 
-**What you are looking at.** Seven places hold something the lab depends on
-(Salesforce, AWS, GCP, Azure, Anthropic, Heroku and MuleSoft; OpenAI's Responses
-API is read, not hosted on), and one more — the laptop — no longer holds
-anything on a live call path.
+**What you are looking at.** Eight places hold something the lab depends on
+(Salesforce, AWS, GCP, Azure, Anthropic, OpenAI, Heroku and MuleSoft). OpenAI
+hosts the saved Agents API agent and its managed sessions (WS35/D123); its
+Responses API is only read, by the harvest. One more place — the laptop — no
+longer holds anything on a live call path.
 
 **Read it by following one arrow.** Path A starts at the Apex invocable and ends
 wherever `config/targets.yaml` points the bridge that day, which is the whole
@@ -269,7 +286,7 @@ flowchart LR
   end
 
   subgraph ALB["Application Load Balancer — idle timeout 120s"]
-    BR["a2alab-bridge<br/>ECS Fargate · ARM64 · 512/1024<br/>client timeout 45s"]
+    BR["a2alab-bridge<br/>ECS Fargate · ARM64 · 512/1024<br/>per-target timeout, 45s default"]
     CON["a2alab-console<br/>ECS Fargate · host-header rule on the bridge ALB"]
     FAC["a2alab-faces<br/>ECS Fargate · host-header rule on the bridge ALB"]
   end
@@ -312,7 +329,7 @@ is chosen by **what the component's work costs in seconds**, not by preference.
 | Shape | Who | Why this one |
 |---|---|---|
 | Lambda + API Gateway HTTP API | shim, fan-out MCP, obs MCP | Cheapest thing with a public URL. Its integration timeout maxes at **30s and is not adjustable** — fine, because the *synchronous* work of each finishes well inside it. The fan-out MCP's async fire-then-poll worker is the exception: it self-invokes (`InvocationType='Event'`) **off** the gateway path and runs under a separate, larger **function timeout of 135s** sized for a **120s per-leg budget** (D75), because outlasting this 30s ceiling is the whole point of the async lane. |
-| ECS Fargate + ALB | **the bridge**, plus the console and the faces as host-header rules on the same ALB (WS13) | Path A's budget is **45s** (action ~85-90s → Apex 110s → bridge 45s). An HTTP API would have silently cut 15s off the lab's sync research depth. An ALB's `idle_timeout` is a settable attribute — set to **120s** on every deploy so a console edit cannot reintroduce the ceiling. The console and faces share the bridge's ALB, so they add no second load balancer. |
+| ECS Fargate + ALB | **the bridge**, plus the console and the faces as host-header rules on the same ALB (WS13) | Path A's bridge budget is **45s by default** (action ~85-90s → Apex 110s → bridge 45s), raised per target in `config/targets.yaml` to 65–110s. An HTTP API would have silently cut 15s off the lab's sync research depth. An ALB's `idle_timeout` is a settable attribute — set to **120s** on every deploy so a console edit cannot reintroduce the ceiling. The console and faces share the bridge's ALB, so they add no second load balancer. |
 | ECS Fargate, no front door | the brief watcher `a2alab-briefs` (D52, WS13) | A long-running watcher that serves nothing: it reuses the faces image and has no ALB or target group. |
 | Bedrock AgentCore Runtime | Claude + OpenAI + Strands self-hosted agents | The point of D26: an agent runtime with an **IAM data plane and no public HTTP endpoint**. Callers use `invoke_agent_runtime` with SigV4; there is no URL to leak. |
 | EventBridge → Lambda | obs harvest | The enabled six-hour schedule invokes it; the hosted console's Harvest button can also invoke it asynchronously. It pulls platform logs and writes Aurora. |
@@ -340,7 +357,7 @@ flowchart LR
   AFA -->|"action"| APEX["Apex A2ALabInvokeRemoteAgent<br/>callout timeout 110s"]
   APEX -->|"Named Credential<br/>A2ALab_Bridge"| DNS["bridge-lab.agenticthings.com<br/>Cloudflare proxied, Full strict"]
   DNS --> ALBX["ALB a2alab-bridge<br/>idle timeout 120s"]
-  ALBX --> BRX["Fargate task :8100<br/>bridge client timeout 45s"]
+  ALBX --> BRX["Fargate task :8100<br/>bridge per-target timeout<br/>45s default · up to 110s per targets.yaml"]
   BRX -->|"per config/targets.yaml"| T1["claude-rest / openai-rest<br/>Fargate faces, x-lab-token"]
   BRX --> T2["google-adk-a2a<br/>Agent Engine, federated"]
   BRX --> T3["foundry-*-a2a<br/>Entra service principal"]
@@ -362,9 +379,15 @@ is the whole reason the bridge exists.
 
 **The budget chain is the design.** Every number is measured, not assumed:
 Agentforce action ~85–90s (measured 2026-07-25, not the ~60s long assumed) →
-Apex callout 110s → bridge client 45s → agent-side caps. Each layer must be
-comfortably inside the one above it, and the ALB's 120s idle timeout sits above
-all of it.
+Apex callout 110s → bridge client timeout → agent-side caps. The bridge
+timeout is 45s by default (the REST/MCP/A2A clients' `DEFAULT_TIMEOUT`), and a
+target's `options.timeout` in `config/targets.yaml` raises it: 65s for the A2A
+platform targets, 75s for `openai-agents-api`, 110s for the AgentCore runtimes;
+`submit_poll` targets (LangGraph) run under the 100s bridge async budget
+(`src/orchestration/runner.py`). Each layer should sit inside the one above it,
+and the ALB's 120s idle timeout sits above all of it — but the 110s AgentCore
+caps now *equal* the Apex callout rather than sitting inside it, so those cells
+have no margin and a slow turn is cut by Apex, not the bridge.
 
 **Memory uses the same door again (D121/WS33).** The new customer-memory Agentforce
 agent runs `A2ALabMemoryTurn` (20s callout, fail-open) before every reasoning pass through the
@@ -781,7 +804,7 @@ working without it.
 
 ---
 
-## L5 — Observability: seven interiors, one store
+## L5 — Observability: eight interiors, one store
 
 ```mermaid
 flowchart LR
@@ -793,6 +816,7 @@ flowchart LR
     S5["App Insights"]
     S8["AWS/Bedrock meters<br/>+ AgentCore access log<br/>(strands, WS5/D67)"]
     S9["LangSmith run trees<br/>(langgraph, WS4/D77)"]
+    S10["OpenAI Agents API<br/>sessions + OTLP traces<br/>(WS35/D123)"]
   end
   subgraph CODE["Coding agents — NOT a platform"]
     S6["Claude Code + Codex + Cursor + Kiro<br/>METRICS to CloudWatch<br/>(coding; Cursor via cursorscope, Kiro via .kiro/hooks)"]
@@ -806,6 +830,7 @@ flowchart LR
   S5 --> HARV2
   S8 --> HARV2
   S9 --> HARV2
+  S10 --> HARV2
   S6 --> HARV2
   S7 --> HARV2
   HARV2 --> PG[("Aurora — hosted store")]
@@ -824,7 +849,7 @@ offline-capable, and shows the same thing twice. The one deliberate live proxy i
 the WS23/D73 **Session Trace** tab, which reads the beta Agentforce Session Trace
 OTel API per request (`/api/obs/otel-trace` → `SalesforceOtelSource.fetch_trace`,
 a live `GET …/einstein/audit/otel/{session-id}`) and **never** writes the store —
-so the seven harvested interiors are cached, and that one tab alone is a live read.
+so the eight harvested interiors are cached, and that one tab alone is a live read.
 D122 gives each parsed span an Explain drill-down (hierarchy, duration, attributes,
 events/links and exact raw span) while retaining the complete raw session below it;
 the live route and optional OTel harvest use the same parser.
@@ -1108,7 +1133,7 @@ flowchart LR
 
 | # | Process | Where it runs | Cadence | State (2026-07-30) | What it writes |
 |---|---|---|---|---|---|
-| 1 | **Observability harvest** | Lambda `a2alab-obs-harvest`, fired by **EventBridge Scheduler** `a2alab-obs-harvest-6h` | `rate(6 hours)`, UTC | **ENABLED** | `lab.obs_sessions`, `obs_events`, `obs_harvest` — seven agent platforms (Salesforce, Anthropic, OpenAI, ADK, Foundry, Strands — WS5/D67 — and LangGraph via LangSmith — WS4/D77) + the two coding sources (`coding` metrics, `coding-logs` behaviour, WS16), nine harvest sources in all. The three **infra metrics** sources (`infra-aws/gcp/azure` → `lab.infra_metrics`, Track B, 2026-08-11) ride the same Lambda but are **opt-in** — the `infra` group, not the 6h sweep — so they are collected on demand, not on this schedule |
+| 1 | **Observability harvest** | Lambda `a2alab-obs-harvest`, fired by **EventBridge Scheduler** `a2alab-obs-harvest-6h` | `rate(6 hours)`, UTC | **ENABLED** | `lab.obs_sessions`, `obs_events`, `obs_harvest` — eight agent-platform sources (Salesforce, Anthropic, OpenAI SDK, the OpenAI Agents API — WS35/D123 — ADK, Foundry, Strands — WS5/D67 — and LangGraph via LangSmith — WS4/D77) + the two coding sources (`coding` metrics, `coding-logs` behaviour, WS16), ten harvest sources in all. The three **infra metrics** sources (`infra-aws/gcp/azure` → `lab.infra_metrics`, Track B, 2026-08-11) ride the same Lambda but are **opt-in** — the `infra` group, not the 6h sweep — so they are collected on demand, not on this schedule |
 | 2 | **Account brief agent** (D16) | Scheduled Claude Managed Agent | `0 6 * * *`, America/Denver | **active** | an `A2ALab_Account_Brief__c` in Salesforce, via a host-side tool |
 | 3 | **Brief watcher** (D52) | ECS service `a2alab-briefs` | poll loop, `A2ALAB_BRIEF_POLL_S` = 60s | **running 1/1** | services #2's stalled tool call; `lab.lab_state` serviced-set |
 | 4 | **Observability analyst** (D23) | Scheduled Claude Managed Agent | `0 6 * * *`, America/New_York (**paused**, so on-demand only) | **paused** | `lab.obs_briefs` with `kind='observability'` |
@@ -1323,8 +1348,8 @@ flowchart LR
 | Still local | Problem? |
 |---|---|
 | The console (`:8200`) and the Lab Guide | **No longer local** — on ECS Fargate since 2026-07-28 (WS13 item 1); `console-lab` DNS cut over to the ALB the same day (L5.5). `cloudflared` stays for local development only. |
-| The protocol faces (`:8001`–`:8003`, `:8011`–`:8013`, `:8021`/`:8023`, `:8031`–`:8033`, `:8041`–`:8043`, `:8051`–`:8053`) | No — every face has a hosted twin on the Fargate service `a2alab-faces` (WS13 item 2), addressed by path under `A2ALAB_FACES_BASE`; `A2ALAB_MODE=hosted` remaps to them (D55/D68). The `*-agentcore` runtimes are separate cells reached by IAM invoke, not the twins. The local copies are the dev loop. |
-| `cloudflared` tunnel | Reduced to a dev convenience — the bridge left it on 2026-07-26 and the console on 2026-07-28 (both now ALB host-header routes, L5.5). It fronts only the three direct protocol hostnames (`claude-rest-lab`, `claude-mcp-lab`, `claude-a2a-lab`) for local development; hosted use goes through `faces-lab`. |
+| The protocol faces (`:8001`–`:8003`, `:8011`–`:8013`, `:8021`/`:8023`, `:8031`–`:8033`, `:8041`–`:8043`, `:8051`–`:8053`) | No — the fourteen faces in `src/faces/__init__.py` have hosted twins on the Fargate service `a2alab-faces` (WS13 item 2), addressed by path under `A2ALAB_FACES_BASE`; the three LangGraph faces (`:8051`–`:8053`) have theirs on Heroku instead (`deploy/heroku/deploy_langgraph.sh`, `A2ALAB_LANGGRAPH_BASE`, WS4/D77). `A2ALAB_MODE=hosted` remaps to both (D55/D68). The `*-agentcore` runtimes are separate cells reached by IAM invoke, not the twins. The local copies are the dev loop. |
+| `cloudflared` tunnel | Reduced to a dev convenience — the bridge left it on 2026-07-26 and the console on 2026-07-28 (both now ALB host-header routes, L5.5). Only the three direct protocol hostnames (`claude-rest-lab`, `claude-mcp-lab`, `claude-a2a-lab`) still reach the laptop through it. `deploy/tunnel/config.yml` still lists `bridge-lab` and `console-lab` ingress rules, but those DNS records point at the ALB, so the rules are dead; re-pointing the records at the tunnel would put the laptop back on the live path. Hosted use goes through `faces-lab`. |
 | The brief watcher (`python -m briefs --watch`) | **No longer local** — on ECS Fargate as service `a2alab-briefs` since 2026-07-28 (D52 / WS13 item 3), running 1/1, reusing the faces image. The copy in `run_local.sh` is the dev loop, not a live-path dependency. |
 
 ### How this got here: local first, then hosted, one component at a time

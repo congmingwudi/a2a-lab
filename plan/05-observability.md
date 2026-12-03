@@ -14,7 +14,7 @@ platform docs; re-verify betas before building).
 
 ## What each platform lets us pull (honest matrix)
 
-All seven platforms the lab harvests. The columns are deliberately not ranked —
+All seven platforms the lab harvests (OpenAI's Agents API, WS35/D123, is an eighth harvested source with its own column-free bullet below). The columns are deliberately not ranked —
 each is strong somewhere and absent somewhere else, and **which axis a platform
 is strong on is the finding**, not a scoreboard.
 
@@ -191,7 +191,7 @@ platform APIs ──pull──►  harvester (src/observability/)  ──upsert�
   30 days. The store is the durable superset; the dashboard reads only the
   store. Triggers: the hosted `a2alab-obs-harvest` Lambda on the EventBridge
   Scheduler rule `a2alab-obs-harvest-6h` (`rate(6 hours)`, the default sweep:
-  seven platforms plus `coding`/`coding-logs`; the `infra` group is opt-in);
+  eight platform sources plus `coding`/`coding-logs`; the `infra` group is opt-in);
   the console's Harvest button, which async-invokes that same Lambda (D54);
   and `scripts/obs_harvest.py [source…]` from the CLI. A post-scenario hook
   was considered and never built.
@@ -241,15 +241,15 @@ beside Agentforce would quietly claim otherwise. So the enforcement is at the
 the coverage panel, and each gets its own **Coding Agents Telemetry** console
 section with its own Harvest button. They are NOT, however, held out of the
 harvest itself: the unqualified sweep behind the Observability Harvest button is
-a **nine-source** sweep — the seven agent platforms (Salesforce, Anthropic,
-OpenAI, ADK, Foundry, Strands — the last WS5/D67 — and LangGraph via LangSmith,
-WS4/D77) **plus the two coding sources** — because the harvest Lambda's
+a **ten-source** sweep — the eight agent-platform sources (Salesforce, Anthropic,
+OpenAI SDK, the OpenAI Agents API — WS35/D123 — ADK, Foundry, Strands — WS5/D67 —
+and LangGraph via LangSmith, WS4/D77) **plus the two coding sources** — because the harvest Lambda's
 `default_sweep` (`[n for n in sources if n not in INFRA]`,
 src/observability/lambda_handlers.py) and `scripts/obs_harvest.py` with no args
-both pull all nine. The guarantee is precisely "not a coverage **column**", not
+both pull all ten. The guarantee is precisely "not a coverage **column**", not
 "not in the unqualified harvest **sweep**" — the console's own Details pane says
-the same ("a full nine-source sweep (seven agent platforms plus the two coding
-sources)"). Only the three INFRASTRUCTURE sources (Track B, below) are actually
+the same ("a full ten-source sweep (eight agent-platform sources plus the two
+coding sources)"). Only the three INFRASTRUCTURE sources (Track B, below) are actually
 excluded from the default sweep. Details and measurements live in WS9
 (plan/07-workstreams.md).
 

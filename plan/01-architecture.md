@@ -84,7 +84,8 @@ not M10, which now names the unrelated Data 360 / Tableau Next milestone, D69).
 Budget chain: Agentforce action **~85–90s (measured 2026-07-25**, not the
 ~60s previously reported — see plan/03-results.md; an action returning at
 84.7s was still used, one at 89.7s was abandoned) → Apex
-`setTimeout(110000)` → bridge client timeout 45s → Claude backend
+`setTimeout(110000)` → bridge client timeout (45s default, raised per target by
+`options.timeout` in config/targets.yaml up to 110s) → Claude backend
 (`CLAUDE_ANSWER_TIMEOUT_S=100`; the tighter bridge/action chain upstream
 governs Path A regardless — the Claude-side cap needs headroom because the
 Claude → Agentforce scenario runs an Agent API round trip INSIDE Claude's

@@ -394,7 +394,7 @@ insights:
       tool permission model, which will surface as behavior bugs, not config
       errors, if left on defaults. Decide this per agent — it's a bigger
       architectural fork than which frontier model runs inside.
-    refs: [D9, D24, D26]
+    refs: [D9, D24, D26, plan/03-results.md]
 
   - id: sdk-footprint
     category: Hosting models
@@ -402,8 +402,9 @@ insights:
     headline: '"Agent SDK" spans two very different species — thin API loops and full agent harnesses — with real deployment consequences'
     evidence: >
       Containerizing both self-hosted agents side by side: the OpenAI Agents
-      SDK is a pure-Python library implementing its agent loop natively — an
-      8-line Dockerfile. The Claude Agent SDK packages the entire Claude Code
+      SDK is a pure-Python library implementing its agent loop natively — a
+      Dockerfile of 12 instructions (28 lines with comments), against the Claude
+      image's Node runtime and CLI install. The Claude Agent SDK packages the entire Claude Code
       harness: the Python package is a client that spawns the Claude Code CLI
       (a Node runtime) as a subprocess, which owns the agentic loop, tool
       execution, MCP client, and session state. Same lab adapter on top;
@@ -456,7 +457,9 @@ insights:
       be prompt-injected should not also be an agent holding your partner's
       keys. Then ask the question most reviews skip: WHICH IDENTITY does this
       code authenticate as, and could a developer's own login satisfy it? Pick
-      exactly one human login as the root of trust (the lab uses AWS SSO),
+      exactly one human login as the root of trust (the lab uses AWS SSO, D39;
+      D45 later added a second, deliberate root, an age key held outside the
+      cloud, for files SSO cannot bootstrap),
       make every other credential a service identity fetched with it from a
       managed secret, and construct cloud credentials EXPLICITLY — the
       convenience chains are appropriate for a CLI and actively harmful in a
@@ -464,7 +467,7 @@ insights:
       A credential chain that can fall back to a person does not test
       production; it hides the gap until the code is somewhere a person is
       not.
-    refs: [plan/01-architecture.md, D9]
+    refs: [plan/01-architecture.md, D9, D39, D45]
 
   - id: emergent-topology
     category: Security & trust
@@ -731,11 +734,12 @@ insights:
       Security remediations levy the same taxes as any other hop. The lab
       hosted its Agentforce shim behind an API gateway (textbook "don't expose
       a raw wrapper"), and the gateway's hard 29s ceiling straddled the twin's
-      first account turn (~20–27s, D32) — a non-retrying caller (Foundry's A2A
-      tool) 500'd straight into the calling agent. Per-user session isolation
-      (the remediation for shared warm sessions) multiplies exposure to the
-      measured 31–56s container cold starts that platform-keyed warm pools
-      absorb.
+      first account turn (~20–27s, D32) — and the caller (Foundry's A2A
+      tool) does not retry, so a turn that ran past the ceiling failed straight
+      into the calling agent. Per-user session isolation (the remediation for
+      shared warm sessions) would, by the same arithmetic, multiply exposure to
+      the measured 31–56s container cold starts that platform-keyed warm pools
+      absorb; that multiplier is reasoned, not separately measured.
 
       A different tax showed up when the lab remediated itself (D37): of eight
       self-audited debts, the six that were code were hours of ordinary work,
@@ -743,8 +747,11 @@ insights:
       turned out to be source-controlled metadata that shipped the same evening
       once somebody checked. But the identity split still cost a second day for
       a reason nobody predicted: the apps were configured and credentialled
-      correctly and still 404'd, because an undocumented flag (JWT-based access
-      tokens) must be on before the Agent API will serve a hand-built app. The
+      correctly and still 404'd, because a flag (JWT-based access tokens) must
+      be on before the Agent API will serve a hand-built app. The vendor's setup
+      guide documents it; the lab's own provisioning template had it off, and
+      the time went on UI remedies invented from memory before anyone read the
+      guide (D37). The
       irreducible manual step is one per app — a consumer secret no API will
       hand back, read from Setup by hand.
     advisory: >
@@ -831,8 +838,8 @@ insights:
       One shared app had also made every caller look like one integration user
       in the org's audit trail — the same modelling error as an observability
       failure. The split itself was cheap (deployable metadata, no code, each
-      seam already had its own secrets store), but an undocumented prerequisite
-      cost a day: every new app authenticated and every Agent API call 404'd,
+      seam already had its own secrets store), but a prerequisite the lab's
+      template omitted (the vendor guide documents it, D37) cost a day: every new app authenticated and every Agent API call 404'd,
       because a hand-built External Client App must also enable JWT-based access
       tokens (`isNamedUserJwtEnabled`) — a flag absent from the scope list,
       invisible in login history, and not what a 404 points at. Turning it on
@@ -915,8 +922,9 @@ insights:
       because you would be changing the contract, not the address. Make the
       target that must hit the special runtime name it explicitly, and keep the
       mode switch for like-for-like address swaps. And audit every consumer of a
-      remap you remove: the drift here outlived the fix by two months because it
-      leaned on scenario prose nobody re-read.
+      remap you remove: D55 removed the remap on 2026-07-29 and D68 found the
+      cell still leaning on it a week later, because it rested on scenario prose
+      nobody re-read.
     refs: [D68, D55, D26, D66]
 
   - id: sdk-vs-managed-agent-ownership
@@ -952,10 +960,11 @@ insights:
 
       Compare deadline handling, session recovery, tool permissions, and
       retrievable execution evidence before choosing. A managed session
-      does not remove a synchronous caller's timeout. The planned lab pair
-      will test these boundaries; it does not yet establish an operational
-      advantage for either approach.
-    refs: [D24, D26, D27, plan/05-observability.md, build-notes/codex/openai-agents-api-pair-plan.md]
+      does not remove a synchronous caller's timeout. The deployed lab pair
+      has run each direction and been harvested once (D123, WS35); that is a
+      working comparison, not yet evidence of an operational advantage for
+      either approach.
+    refs: [D24, D26, D27, D123, plan/03-results.md, plan/05-observability.md, build-notes/codex/openai-agents-api-pair-plan.md]
 
   - id: runtime-constant-framework-variable
     category: Hosting models
@@ -969,10 +978,13 @@ insights:
       AgentAdapter seam. Nothing in the runtime knows or cares which SDK it
       hosts; the container contract (build an image, expose /invocations, sign
       with SigV4) is constant across all three. The differences are all INSIDE
-      the box — footprint and cold start (an 8-line OpenAI image vs the Claude
-      harness's Node subprocess, ~31s vs ~56s cold on identical runtimes) — not
-      in how the platform hosts them. Adding Strands as the third was a new
-      backend and a new target, and touched nothing in the runtime layer.
+      the box — footprint and cold start (a 12-instruction OpenAI image vs the
+      Claude harness's Node subprocess, ~31s vs ~56s cold on identical runtimes)
+      — not in how the platform hosts them. Adding Strands as the third was a new
+      backend, a new target and its own Dockerfile, plus one deploy-script change:
+      a Bedrock InvokeModel grant on its execution role, because it reaches its
+      model through the runtime's IAM role rather than an API key (D66). The
+      runtime contract itself did not change.
     advisory: >
       Separate two decisions customers routinely conflate: which agent runtime
       hosts the container, and which agent framework runs inside it. A generic
@@ -983,7 +995,7 @@ insights:
       hedge-your-vendor strategy, but it stops at the runtime boundary: a managed
       agent platform that owns both layers trades it away for speed-to-value.
       Know which of the two you are buying.
-    refs: [D66, D24, D26]
+    refs: [D66, D24, D26, plan/03-results.md]
 
   - id: orchestration-topology
     category: Orchestration topology
