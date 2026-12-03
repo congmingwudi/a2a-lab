@@ -403,7 +403,7 @@ insights:
     evidence: >
       Containerizing both self-hosted agents side by side: the OpenAI Agents
       SDK is a pure-Python library implementing its agent loop natively — a
-      Dockerfile of 12 instructions (28 lines with comments), against the Claude
+      Dockerfile of 9 instructions (28 physical lines), against the Claude
       image's Node runtime and CLI install. The Claude Agent SDK packages the entire Claude Code
       harness: the Python package is a client that spawns the Claude Code CLI
       (a Node runtime) as a subprocess, which owns the agentic loop, tool
@@ -978,7 +978,7 @@ insights:
       AgentAdapter seam. Nothing in the runtime knows or cares which SDK it
       hosts; the container contract (build an image, expose /invocations, sign
       with SigV4) is constant across all three. The differences are all INSIDE
-      the box — footprint and cold start (a 12-instruction OpenAI image vs the
+      the box — footprint and cold start (a 9-instruction OpenAI image vs the
       Claude harness's Node subprocess, ~31s vs ~56s cold on identical runtimes)
       — not in how the platform hosts them. Adding Strands as the third was a new
       backend, a new target and its own Dockerfile, plus one deploy-script change:
