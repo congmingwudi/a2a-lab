@@ -63,6 +63,13 @@ STATUS_ITEM_RE = re.compile(
 
 DONE_RE = re.compile(r"\b(done|shipped|complete|provisioned|deployed|live)\b", re.I)
 NOT_DONE_RE = re.compile(r"\bnot (started|done)\b|\boperator action\b|\bblocked\b", re.I)
+LEADING_DONE_RE = re.compile(r"^\s*(?:\*\*)?(done|shipped|complete|provisioned|deployed|live)\b", re.I)
+EXPLICIT_OPEN_RE = re.compile(
+    r"\bnot (?:started|done)\b|\bblocked\b|"
+    r"\boperator action\b[^.;)]{0,80}\b(?:pending|open|remaining|not yet|still)\b|"
+    r"\b(?:pending|open|remaining|not yet|still)\b[^.;)]{0,80}\boperator action\b",
+    re.I,
+)
 ADR_RE = re.compile(r"\bD(\d{1,3})\b")
 
 # A repo path named in the item text — the same shape console/architecture.py
@@ -146,18 +153,32 @@ def _status_line(body: str) -> str:
     return _clean(m.group(0))[:600] if m else ""
 
 
+def _table_state(state: str) -> tuple[bool, bool, str | None]:
+    """Read the leading status separately from historical action prose."""
+    lead = LEADING_DONE_RE.match(state)
+    explicit_open = bool(EXPLICIT_OPEN_RE.search(state))
+    if lead:
+        return not explicit_open, explicit_open, lead.group(1).lower()
+    # A row headed "operator action" is open even if its explanation mentions
+    # already deployed code. The old broad override remains for unmarked rows.
+    return bool(DONE_RE.search(state)) and not NOT_DONE_RE.search(state), False, None
+
+
 def parse_items(body: str) -> list[dict]:
     items: list[dict] = []
     for m in TABLE_ITEM_RE.finditer(body):
         n, summary, state = m.group(1), m.group(2), m.group(3)
         if set(summary) <= set("-| ") or summary.strip().lower() == "item":
             continue  # header / separator row
+        done, state_conflict, recorded_marker = _table_state(state)
         items.append(
             {
                 "n": int(n),
                 "summary": _clean(summary)[:250],
                 "state": _clean(state) or "—",
-                "done": bool(DONE_RE.search(state)) and not NOT_DONE_RE.search(state),
+                "done": done,
+                "state_conflict": state_conflict,
+                "recorded_marker": recorded_marker,
             }
         )
     if items:

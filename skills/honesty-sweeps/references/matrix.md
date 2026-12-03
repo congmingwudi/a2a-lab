@@ -1,6 +1,6 @@
 # Matrix honesty sweep
 
-Source: `plan/02-matrix.md`, including every protocol cell and findings-ledger claim. Inventory one record per direction × protocol or ledger row, retaining exact claimed status, latency, and notes. Compare with `config/targets.yaml` and `config/scenarios.yaml`.
+Source: `plan/02-matrix.md`, including every protocol cell, backend note, declined cell, and findings-ledger claim. Use `skills/honesty-sweeps/scripts/matrix_inventory.py` for stable IDs and source line locators; read the **current** claim text after parsing. Do not copy IDs or verdicts from an old log. Retain exact claimed status, latency, and notes. Compare with `config/targets.yaml` and `config/scenarios.yaml`.
 
 For each record, check:
 
@@ -10,4 +10,4 @@ For each record, check:
 - Hosted claims have the corresponding creation path under `deploy/` and, when live state is accessible, the actual resource. A local implementation alone does not prove hosting.
 - A blocked or unsupported claim is also drift if code, config, and evidence now support it.
 
-Classify each record as `consistent`, `discrepancy`, or `unverifiable`. Report a discrepancy only for a material mismatch that would mislead a reader, with specific evidence. Refute every proposed discrepancy against the cited files. Do not edit the matrix during this sweep. Result fields: `audited`, `consistent`, `confirmed_discrepancies`, `unverifiable`, and per-record findings with verification.
+Classify an audited record as `consistent`, `discrepancy`, or `unverifiable`; a screened record stays `not_assessed`. A material mismatch first enters `proposed_findings`, then `confirmed_findings` only after independent refutation upholds it. State how each numerical claim was counted and check dated historical claims at the relevant commit. Do not edit the matrix during this sweep. Use the shared v2 inventory and count schema; report audited, screened, unaudited, confirmed, pending and `complete` separately.

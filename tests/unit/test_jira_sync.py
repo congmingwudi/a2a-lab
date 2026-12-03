@@ -111,3 +111,33 @@ def test_repo_links_only_point_at_paths_that_exist(tmp_path, monkeypatch):
     links = jira_sync.repo_links("built src/interop/ and scripts/nope_not_real.py", root)
     assert any(link.endswith("/src/interop") for link in links)
     assert not any("nope_not_real" in link for link in links)
+
+
+def test_done_state_with_completed_operator_action_is_done(tmp_path, monkeypatch):
+    text = """## WS99 — Historical action
+
+| # | Item | State |
+|---|---|---|
+| 1 | Apply grant | **done** (the operator applied it; operator action was required) |
+"""
+    (ws,) = parse(text, tmp_path, monkeypatch)
+    assert ws["items"][0]["done"] is True
+
+
+def test_done_state_with_pending_operator_action_stays_open(tmp_path, monkeypatch):
+    text = """## WS99 — Pending action
+
+| # | Item | State |
+|---|---|---|
+| 1 | Apply grant | **done** (code only; operator action still pending) |
+"""
+    (ws,) = parse(text, tmp_path, monkeypatch)
+    assert ws["items"][0]["done"] is False
+    assert ws["items"][0]["state_conflict"] is True
+
+
+def test_ws19_item_two_uses_recorded_done_marker():
+    ws19 = next(ws for ws in jira_sync.parse_plan() if ws["ws"] == "WS19")
+    item = next(item for item in ws19["items"] if item["n"] == 2)
+    assert item["done"] is True
+    assert item["state_conflict"] is False

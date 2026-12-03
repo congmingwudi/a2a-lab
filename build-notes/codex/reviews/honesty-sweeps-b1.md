@@ -27,3 +27,35 @@ The objective is sound. I verified the four December 2 logs against the current 
 - `uv run pytest -q tests/unit/test_jira_sync.py`: 7 passed.
 
 No implementation files or sweep claims were edited in this critique.
+
+## Implementation — D128 / WS38
+
+Implemented on `honesty-sweeps-b1-verifiable` for Claude's cross-review. The original critique and the four December 2 logs remain historical evidence; this section records the implementation.
+
+### Baseline
+
+`uv sync --all-extras` succeeded. The initial `uv run pytest -q` yielded 49 failed, 926 passed, 3 skipped, 6 deselected, and 17 errors. The failures started with a SOCKS proxy import error (`socksio` absent); removing inherited proxy variables exposed local loopback socket denials from the sandbox. These were environment failures, not attributed to this batch. The final full suite was run with inherited proxy variables removed and local socket access granted.
+
+### Changes
+
+| Area | Implementation |
+|---|---|
+| Shared sweep contract | Stable claim IDs, `screened`/`audited`/`unaudited` depth, primary-evidence attempts, pending independent refutation, partial and superseded run guidance, numerical counting method. |
+| Four mode references | Separate mode-specific inventories; architecture assertion extraction, component-coverage pass, workstream status rationale and source-revision match. |
+| Logger | V2 schema validation for mode-specific inventory sets and counts, evidence depth, finding IDs and independent verdict fields, exact confirmed/pending sets, completion, current source SHA-256 fingerprints, and same-mode supersession. Legacy logs are left intact. |
+| Matrix inventory | Deterministic IDs and source locators for the current 41 matrix cells, notes, declined cells, and ledger claims. |
+| Workstream parser | Leading recorded state separated from explanatory prose; an actual pending operator action remains open and is flagged as a conflict. WS19 item 2 remains done. |
+| Tests | Logger coverage and refutation cases, current matrix inventory, and three parser examples. |
+
+### Validation and limits
+
+- Full suite: **1,009 passed, 3 skipped, 6 deselected** (`env -u ALL_PROXY -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u http_proxy -u https_proxy .venv/bin/pytest -q`, with local socket access). The sandbox-only rerun had 995 passes and 14 loopback setup errors; those errors cleared with local socket access.
+- `uv run ruff check src tests scripts skills/honesty-sweeps/scripts`: passed. `git diff --check`: passed.
+- `python3 -B build-notes/codex/codebase-review/readiness_probes.py`: stops at the expected historical `redaction_probe` assertion for an old defect. The probe was not changed.
+- `python3 -B -S build-notes/codex/codebase-review/eval-harness/run.py --case 'regression.*'`: 2 synthetic cases passed. These are grader replays, not live experiment evidence.
+- Fresh v2 matrix archive: `traces/workflows/matrix-honesty-sweep-2026-12-03T05-13-13Z.json` (gitignored). All **41** current IDs are present; **5 audited**, **36 screened**, **0 unaudited**. `complete: false`, no proposed findings in this limited pass, no independent verdict needed. No live paid-platform or org probe was run. The older logs are not superseded. A complete matrix evidence audit remains future work.
+- The logger verifies declared records against declared IDs and source digests; it cannot prove a human/agent reviewed every possible claim or that a named refuter is independent beyond distinct identities. The matrix inventory generator and explicit mode instructions supply the source-side omission check; Claude should inspect their extraction boundaries during cross-review.
+
+### Runbook
+
+This batch changes local audit tooling and the historical Jira inventory parser. There is no service deployment or org write. After review, use the updated skill on an affected claim set, archive the v2 result with `python3 skills/honesty-sweeps/scripts/log_run.py <mode> < result.json`, and report the audited/screened counts and `complete` value. Treat the December 2 logs as legacy and identify a prior same-mode run in `supersedes` only when the new run replaces it.
