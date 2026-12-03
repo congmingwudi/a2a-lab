@@ -99,3 +99,5 @@ Handoff `respond` records response commit `88b0472` and returns round 3 review t
 | R3-1 — incomplete action hidden beside explanatory resolved wording | fixed | `EXPLICIT_OPEN_RE` now recognizes narrow `not applied`, `not run`, `not performed`, `not executed`, and `has/have/had not run` cues, with optional `yet`. The two cited cells are regression tests; both failed before the fix and now remain open. The historical WS19 cell's `NOT ip-ranges.salesforce.com` still reads done. |
 
 Focused tests: **42 passed**. Ruff check, Ruff format check, and `git diff --check` pass. The full suite with inherited proxy variables removed and local socket access: **1,027 passed, 3 skipped, 6 deselected** in 123.39 seconds.
+
+Handoff `respond` records response commit `47e7941` and returns round 4 review to Claude.
