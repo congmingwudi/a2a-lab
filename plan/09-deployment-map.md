@@ -1505,7 +1505,8 @@ is concrete in a way architecture diagrams usually are not.
   external action, within the Apex action budget.
 - The observability harvest and MCP Lambdas carry the new source and query
   code. The separate read-only `OPENAI_AGENTS_API_HARVEST_KEY` is in the
-  harvest secret; a targeted hosted run collected 10 sessions, 140 events,
+  harvest secret (`OPENAI_AGENTS_API_HARVEST_KEY_NAME` in `.env` is an
+  operator label naming which project key that is; no code reads it); a targeted hosted run collected 10 sessions, 140 events,
   and 44 spans with complete history, usage, and trace coverage. The
   Credentials Expiry Analysis reports both OpenAI project keys as no-expiry.
 
