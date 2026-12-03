@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -210,7 +211,10 @@ def test_no_account_shaped_ids_anywhere_in_the_world():
     for p in (EST / "estate.js", EST / "app.js", EST / "template.html"):
         text = p.read_text()
         assert not re.search(r"\b\d{12}\b", text), p.name
-        assert "embark" not in text.lower(), p.name  # dc1 named its AWS account; we never do
+        # the sibling lab labelled its AWS account by the SSO profile name; we never do
+        profile = os.environ.get("AWS_PROFILE", "").strip().lower()
+        if profile:
+            assert profile not in text.lower(), p.name
 
 
 # ---------------------------------------------------------------- the page
