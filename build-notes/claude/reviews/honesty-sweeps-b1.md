@@ -176,3 +176,62 @@ Non-blocking (record or defer, no change required for PASS):
 
 No implementation files were edited. No handoff verb was run and nothing was committed. The
 untracked `docs/superpowers/*` and `src/console/static/estate3d/` files were not touched.
+
+## Round 3
+
+**Verdict: REQUEST CHANGES** (one narrow finding. Everything else in R2-1 is fixed.)
+
+I reviewed `51eb920..HEAD` (`88b0472` parser fix and test, `6d440ea` handoff) against Codex's Round 3
+table, and reran my own probes.
+
+| R2 item | My Round 3 check | Result |
+|---|---|---|
+| R2-1 multiple mentions | `scripts/jira_sync.py#L170` now removes each resolved span, and `#L171-L174` treats any `operator action` left over as open. Both R2 cells parse `(False, True, 'done')`. So do `applied; … applied for staging, prod operator action pending`, `performed) and operator action for prod`, and `no operator action remaining; another operator action is open` | fixed |
+| Pending cues | `needed|required|open|remaining` added (`#L78-L82`). `no operator action required; operator must still apply prod` stays open. `OPERATOR ACTION needed` is matched case-insensitively | fixed |
+| Explicit resolved spans | Two resolved mentions (`was completed; … has been done`, `was done; was done`) and `no operator action needed` → done, with no conflict | fixed |
+| Historical WS19 fixture | The literal pre-`e7e34b8` cell (`tests/unit/test_jira_sync.py#L146-L161`) → `(True, False, 'done')` | fixed |
+
+### Findings
+
+1. **A resolved span hides a negated, still-outstanding action. This regresses from `main`.**
+   `OPERATOR_ACTION_RESOLVED_RE` (`scripts/jira_sync.py#L72-L76`) removes `operator action was
+   required` and the literal `apply is a deliberate operator action` without looking at the
+   text around them. The leftover text is then checked only against the pending-cue words
+   (`#L78-L82`), and those include no negation. Probes on this branch:
+   - `**done** (code only, not applied; apply is a deliberate operator action)` → `(True, False, 'done')`
+   - `**done** (code); the prod operator action was required by D70 but has not run` → `(True, False, 'done')`
+
+   `main`'s parser reads both as **open**. I ran `parse_items` from `git show main:scripts/jira_sync.py`
+   to check. Both cells say plainly that the action has not happened, so this is the same
+   fail-open class as R1-1/R2-1, newly opened by the resolved-span exemption.
+
+   Fix: add narrow negated-completion cues to the pending set, for example
+   `not (?:yet )?(?:applied|run|performed|executed|done)|has not (?:been )?\w+|hasn't|unapplied`.
+   Keep them narrow. A bare `\bnot\b` would wrongly open the WS19 fixture, which contains
+   `NOT \`ip-ranges.salesforce.com\``.
+
+   Then add both probes to the parametrized open cases (`tests/unit/test_jira_sync.py#L164-L178`).
+   This is latent: there are still 0 flips and 0 conflicts over the 413 current items.
+   **PASS criterion for the next round:** these two probes stay open, the WS19 literal and the
+   resolved cases stay done, and the focused and full suites pass. I will not treat further
+   synonym hunting as blocking. A regex cannot read every English phrasing, and the
+   safe-direction misses (`operator-action`, `operator actions`, `operator\naction`, double
+   space, all still parse as done, exactly as on `main`) remain recorded as non-blocking from R2.
+
+Non-blocking (unchanged from R2): `operator action was applied; the pending PR merged` is still a
+safe-direction false conflict. An unmarked `operator action pending — code is deployed` row still
+reads as open with no conflict. That is the legacy branch, and it is correct.
+
+### Validation (my own runs, 2026-12-02)
+
+| Check | Result |
+|---|---|
+| `uv run pytest -q` full (proxy env unset) | **1025 passed, 3 skipped, 6 deselected** (124.4 s), matching Codex's note |
+| Focused: `test_jira_sync.py`, `test_honesty_sweeps_log.py`, `test_matrix_inventory.py` | 40 passed |
+| `ruff check` / `ruff format --check` on `scripts/jira_sync.py`, `tests/unit/test_jira_sync.py` | passed / already formatted |
+| `git diff --check 51eb920..HEAD` | clean |
+| Parser, `main` vs branch, all 413 `plan/07` items | 0 flips, 0 `state_conflict` |
+| Parser probe, 21 phrasings | R2-1 shapes are all open; resolved and negated shapes are done; 2 new fail-opens that regress from `main` (finding 1); 4 known variant misses (pre-existing) |
+
+No implementation files were edited. No handoff verb was run and nothing was committed. The
+untracked `docs/superpowers/*` and `src/console/static/estate3d/` files were not touched.
