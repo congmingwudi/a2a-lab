@@ -83,11 +83,23 @@ def inventory(path: Path = PLAN) -> list[dict[str, str]]:
     start, end = sections["Considered and declined (cells we chose not to run, and why)"]
     records.extend(_bullets(lines, start, end, "declined"))
     start, end = sections["Findings ledger (grow as measured)"]
-    records.extend(_bullets(lines, start, end, "ledger"))
+    ledger = _bullets(lines, start, end, "ledger")
+    table_start = next(i for i in range(start, end) if re.match(r"\s*\|\s*#\s*\|", lines[i]))
+    ledger[-1]["claim"] = _claim(
+        lines[int(ledger[-1]["locator"].rsplit(":", 1)[1]) - 1 : table_start]
+    )
+    records.extend(ledger)
     for pos in range(start, end):
         match = re.match(r"\s*\|\s*(\d+)\s*\|", lines[pos])
         if match:
             records.append(_record("ledger", f"16:{match.group(1)}", pos + 1, lines[pos].strip()))
+    recipe_start = next(
+        i for i in range(table_start, end) if lines[i].startswith("  Practical recipe")
+    )
+    recipe_end = next((i for i in range(recipe_start + 1, end) if not lines[i].strip()), end)
+    records.append(
+        _record("ledger", "16:recipe", recipe_start + 1, _claim(lines[recipe_start:recipe_end]))
+    )
     ids = [record["id"] for record in records]
     if len(ids) != len(set(ids)):
         raise ValueError("matrix inventory IDs are not unique")

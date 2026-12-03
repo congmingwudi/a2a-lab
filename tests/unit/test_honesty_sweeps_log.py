@@ -20,9 +20,7 @@ SPEC.loader.exec_module(log_run)
 def result(*, depth: str = "audited", complete: bool = True) -> dict:
     record = {"id": "matrix:a", "depth": depth, "outcome": "consistent"}
     if depth == "audited":
-        record["primary_evidence"] = [
-            {"locator": "config/targets.yaml:12", "result": "supports"}
-        ]
+        record["primary_evidence"] = [{"locator": "config/targets.yaml:12", "result": "supports"}]
     else:
         record["outcome"] = "not_assessed"
     return {
@@ -30,7 +28,9 @@ def result(*, depth: str = "audited", complete: bool = True) -> dict:
         "mode": "matrix-honesty-sweep",
         "auditor": "codex",
         "source_fingerprints": {
-            "plan/02-matrix.md": hashlib.sha256((ROOT / "plan/02-matrix.md").read_bytes()).hexdigest()
+            "plan/02-matrix.md": hashlib.sha256(
+                (ROOT / "plan/02-matrix.md").read_bytes()
+            ).hexdigest()
         },
         "complete": complete,
         "inventories": {
@@ -112,6 +112,15 @@ def test_same_agent_cannot_confirm_finding(tmp_path):
         log_run.validate_result(data, "matrix-honesty-sweep", tmp_path)
 
 
+@pytest.mark.parametrize("refuter", ["Codex", " codex "])
+def test_same_agent_case_or_whitespace_variant_cannot_confirm(tmp_path, refuter):
+    data = result()
+    data["proposed_findings"] = [finding(refuter=refuter)]
+    data["confirmed_findings"] = ["finding:1"]
+    with pytest.raises(ValueError, match="independent"):
+        log_run.validate_result(data, "matrix-honesty-sweep", tmp_path)
+
+
 def test_pending_refutation_is_partial_and_not_confirmed(tmp_path):
     data = result(complete=False)
     data["proposed_findings"] = [finding(verdict="unverified", refuter="")]
@@ -152,7 +161,7 @@ def test_requires_mode_specific_inventories(tmp_path):
     data["mode"] = "architecture-sweep"
     data["source_fingerprints"] = {
         name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
-        for name in ("plan/07-workstreams.md", "plan/09-deployment-map.md")
+        for name in log_run.SOURCE_KEYS["architecture-sweep"]
     }
     with pytest.raises(ValueError, match="register"):
         log_run.validate_result(data, "architecture-sweep", tmp_path)
@@ -162,6 +171,24 @@ def test_rejects_fingerprint_that_does_not_match_current_source(tmp_path):
     data = result()
     data["source_fingerprints"]["plan/02-matrix.md"] = "0" * 64
     with pytest.raises(ValueError, match="fingerprint"):
+        log_run.validate_result(data, "matrix-honesty-sweep", tmp_path)
+
+
+def test_architecture_requires_all_claim_sources(tmp_path):
+    data = result()
+    data["mode"] = "architecture-sweep"
+    data["source_fingerprints"] = {
+        name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+        for name in ("plan/07-workstreams.md", "plan/09-deployment-map.md")
+    }
+    with pytest.raises(ValueError, match="source_fingerprints lacks"):
+        log_run.validate_result(data, "architecture-sweep", tmp_path)
+
+
+def test_rejects_misspelled_audited_outcome(tmp_path):
+    data = result()
+    data["inventories"]["claims"]["records"][0]["outcome"] = "consistnet"
+    with pytest.raises(ValueError, match="invalid audited outcome"):
         log_run.validate_result(data, "matrix-honesty-sweep", tmp_path)
 
 

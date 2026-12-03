@@ -17,10 +17,16 @@ def test_current_matrix_inventory_has_stable_unique_ids():
     root = Path(__file__).resolve().parents[2]
     records = matrix_inventory.inventory(root / "plan/02-matrix.md")
     ids = [record["id"] for record in records]
-    assert len(ids) == len(set(ids)) == 41
+    assert len(ids) == len(set(ids)) == 42
     assert "matrix:path-b:a2a" in ids
     assert "note:path-b-backend" in ids
     assert "note:path-c-wrapper" in ids
     assert "ledger:16:7" in ids
+    assert "ledger:16:recipe" in ids
     assert any(item.startswith("declined:") for item in ids)
-    assert all(record["claim"] and record["locator"].startswith("plan/02-matrix.md:") for record in records)
+    assert all(
+        record["claim"] and record["locator"].startswith("plan/02-matrix.md:") for record in records
+    )
+    ledger_intro = next(record["claim"] for record in records if record["id"] == "ledger:16")
+    assert "| 1 | Graph type" not in ledger_intro
+    assert "Practical recipe" not in ledger_intro

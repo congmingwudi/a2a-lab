@@ -21,11 +21,35 @@ SOURCE_KEYS = {
     "matrix-honesty-sweep": {"plan/02-matrix.md"},
     "insights-audit": {"config/insights.yaml"},
     "workstream-honesty": {"plan/07-workstreams.md"},
-    "architecture-sweep": {"plan/07-workstreams.md", "plan/09-deployment-map.md"},
+    "architecture-sweep": {
+        "plan/01-architecture.md",
+        "plan/05-observability.md",
+        "plan/07-workstreams.md",
+        "plan/09-deployment-map.md",
+        "plan/10-operations.md",
+        "config/diagrams.yaml",
+        "config/targets.yaml",
+        "config/workstream_status.yaml",
+        "src/console/static/index.html",
+        "README.md",
+    },
 }
 DEPTHS = {"audited", "screened", "unaudited"}
 EVIDENCE_RESULTS = {"supports", "contradicts", "inconclusive", "inaccessible"}
 VERDICTS = {"upheld", "refuted", "unverified"}
+AUDITED_OUTCOMES = {
+    "matrix-honesty-sweep": {"claims": {"consistent", "discrepancy", "unverifiable"}},
+    "insights-audit": {"claims": {"measured", "observed", "hypothesis", "unverifiable"}},
+    "workstream-honesty": {
+        "items": {"done", "not_done", "ambiguous", "unverifiable"},
+        "status": {"accurate", "stale", "ambiguous", "unverifiable"},
+    },
+    "architecture-sweep": {
+        "claims": {"accurate", "stale", "unverifiable"},
+        "register": {"accurate", "stale", "unverifiable"},
+        "drawings": {"current", "stale", "missing", "unverifiable"},
+    },
+}
 SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -64,7 +88,7 @@ def _evidence(value: object, label: str) -> None:
             raise ValueError(f"{label} needs a supported evidence result")
 
 
-def _inventory(scope: str, value: object) -> tuple[set[str], dict[str, str], bool]:
+def _inventory(mode: str, scope: str, value: object) -> tuple[set[str], dict[str, str], bool]:
     inventory = _object(value, f"inventories.{scope}")
     ids = _ids(inventory.get("inventoried_ids"), f"{scope}.inventoried_ids")
     records = _items(inventory.get("records"), f"{scope}.records")
@@ -83,8 +107,8 @@ def _inventory(scope: str, value: object) -> tuple[set[str], dict[str, str], boo
         outcome = record.get("outcome")
         if depth == "audited":
             _evidence(record.get("primary_evidence"), f"{scope}.{rid}.primary_evidence")
-            if not isinstance(outcome, str) or outcome in {"", "not_assessed"}:
-                raise ValueError(f"{scope}.{rid} audited record needs an outcome")
+            if not isinstance(outcome, str) or outcome not in AUDITED_OUTCOMES[mode][scope]:
+                raise ValueError(f"{scope}.{rid} has invalid audited outcome: {outcome}")
         elif outcome != "not_assessed":
             raise ValueError(f"{scope}.{rid} must use outcome not_assessed at depth {depth}")
     _ids(record_ids, f"{scope}.record IDs")
@@ -130,7 +154,11 @@ def _findings(data: dict, depths: dict[str, str]) -> bool:
         if verification.get("finding_id") != fid:
             raise ValueError(f"{fid} verification finding_id does not match")
         refuter = verification.get("refuter")
-        if not isinstance(refuter, str) or not refuter.strip() or refuter == auditor:
+        if (
+            not isinstance(refuter, str)
+            or not refuter.strip()
+            or refuter.strip().casefold() == auditor.strip().casefold()
+        ):
             raise ValueError(f"{fid} needs an independent refuter")
         if not isinstance(verification.get("reason"), str) or not verification["reason"].strip():
             raise ValueError(f"{fid} independent verdict needs a reason")
@@ -167,7 +195,11 @@ def validate_result(result: object, mode: str, archive: Path, source_root: Path 
     if not SOURCE_KEYS[mode] <= fingerprints.keys():
         raise ValueError(f"source_fingerprints lacks required {mode} sources")
     for source, digest in fingerprints.items():
-        if not isinstance(source, str) or not isinstance(digest, str) or not SHA256_RE.fullmatch(digest):
+        if (
+            not isinstance(source, str)
+            or not isinstance(digest, str)
+            or not SHA256_RE.fullmatch(digest)
+        ):
             raise ValueError("source_fingerprints must map paths to SHA-256 hex digests")
         relative = Path(source)
         if relative.is_absolute() or ".." in relative.parts:
@@ -181,12 +213,14 @@ def validate_result(result: object, mode: str, archive: Path, source_root: Path 
     inventories = _object(data.get("inventories"), "inventories")
     if set(inventories) != MODES[mode]:
         missing = MODES[mode] - set(inventories)
-        raise ValueError(f"inventories for {mode} need {', '.join(sorted(missing)) or 'only expected scopes'}")
+        raise ValueError(
+            f"inventories for {mode} need {', '.join(sorted(missing)) or 'only expected scopes'}"
+        )
     global_ids: set[str] = set()
     all_depths: dict[str, str] = {}
     fully_audited = True
     for scope, inventory in inventories.items():
-        ids, depths, complete_scope = _inventory(scope, inventory)
+        ids, depths, complete_scope = _inventory(mode, scope, inventory)
         if global_ids & ids:
             raise ValueError("inventory IDs must be globally unique")
         global_ids |= ids

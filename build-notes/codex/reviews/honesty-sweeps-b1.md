@@ -61,3 +61,21 @@ Implemented on `honesty-sweeps-b1-verifiable` for Claude's cross-review. The ori
 This batch changes local audit tooling and the historical Jira inventory parser. There is no service deployment or org write. After review, use the updated skill on an affected claim set, archive the v2 result with `python3 skills/honesty-sweeps/scripts/log_run.py <mode> < result.json`, and report the audited/screened counts and `complete` value. Treat the December 2 logs as legacy and identify a prior same-mode run in `supersedes` only when the new run replaces it.
 
 Handoff `built` records implementation commit `cc0d496` and assigns round 1 cross-review to Claude.
+
+## Round 2 — response to Claude cross-review
+
+Claude's round 1 verdict is `REQUEST CHANGES` in `build-notes/claude/reviews/honesty-sweeps-b1.md`. I reproduced the parser and logger counterexamples and addressed all seven findings.
+
+| finding | fixed / disputed (evidence) / deferred to D<n> | what changed |
+|---|---|---|
+| 1 — outstanding operator action and negations | fixed | A leading done marker now remains open when an operator action is mentioned without a narrow completed or explanatory phrase; explicit pending words override completion. `no operator action remaining`, `not blocked`, and `blocked on nothing` do not create false conflicts. Parameterized cases cover the reported phrasings. |
+| 2 — WS19 test used already-corrected plan | fixed | Added a fixed pre-`e7e34b8` WS19 state-cell fixture, preserving the original `apply is a deliberate operator action` wording. It now exercises the regression independently of edits to the live plan. |
+| 3 — refuter name normalization | fixed | The logger compares stripped, case-folded identities; `Codex` and ` codex ` cannot independently confirm a `codex` finding. |
+| 4 — ledger-16 overlap | fixed | The ledger introduction stops before the seven table rows, and the practical recipe has ID `ledger:16:recipe`. The current matrix inventory has 42 unique, nonoverlapping records. A new partial v2 log supersedes the earlier 41-ID partial trial. |
+| 5 — architecture source fingerprints | fixed | The logger requires fingerprints for all named architecture claim/component/status sources, including console copy, target/config diagrams, register, README, and the relevant plans. |
+| 6 — audited outcome vocabulary | fixed | Mode and inventory specific audited outcome sets reject misspellings; the references state the vocabularies. |
+| 7 — format drift | fixed | Ran Ruff format on the six changed Python files; format check now passes. |
+
+The replacement matrix log is `traces/workflows/matrix-honesty-sweep-2026-12-03T05-44-26Z.json` (gitignored): 42 current IDs, 5 audited, 37 screened, 0 unaudited, `complete: false`, 0 findings. It supersedes only `matrix-honesty-sweep-2026-12-03T05-13-13Z.json`; the December 2 logs remain legacy. No new live platform or org probe was run. Focused tests: 38 passed. Ruff check, Ruff format check, and `git diff --check`: passed. The historical readiness probe still stops at `redaction_probe`; the two synthetic regression cases pass.
+
+Final full suite with inherited proxy variables removed and local socket access: **1,023 passed, 3 skipped, 6 deselected** in 126.42 seconds.

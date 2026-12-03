@@ -141,3 +141,48 @@ def test_ws19_item_two_uses_recorded_done_marker():
     item = next(item for item in ws19["items"] if item["n"] == 2)
     assert item["done"] is True
     assert item["state_conflict"] is False
+
+
+def test_ws19_original_item_two_state_keeps_done_marker():
+    # Fixed pre-e7e34b8 state cell; the old parser read "operator action" as open.
+    state = (
+        "**done** (scripted 2026-08-07, IP source corrected 2026-08-08 per D70; "
+        "apply is a deliberate operator action) — `deploy/obs/deploy_datacloud_ingress.sh` "
+        "opens 5432 on `a2alab-aurora-sg` to the tenant's **eu-central-1** egress "
+        "`/32`s only, pinned in `config/salesforce_ip_ranges.yaml` from the "
+        '**"IP Addresses Used by Data 360 Services"** help article — NOT '
+        "`ip-ranges.salesforce.com`, whose `/23` app-fabric range the connector does "
+        "not egress from (D70); `--verify` checks every pinned `/32` is authorized "
+        "on the SG (the article has no JSON manifest to diff), `--tls` enforces "
+        "`rds.force_ssl=1`, `--revoke` reverses. Sources `aws_preflight.sh`. NOTE: "
+        "the MCP server uses the Data API, so 5432 opens to the Data Cloud CIDRs "
+        "alone, not the MCP server"
+    )
+    assert jira_sync._table_state(state) == (True, False, "done")
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "**done** — awaiting operator action",
+        "**done** (code); operator action required to apply",
+        "**done** (code); requires operator action",
+        "done; operator action outstanding",
+        "**done** (code), operator action TODO",
+        "**done** (code only; operator action still pending)",
+    ],
+)
+def test_done_marker_with_outstanding_operator_action_stays_open(state):
+    assert jira_sync._table_state(state) == (False, True, "done")
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "**done** (no operator action remaining)",
+        "**done** — blocked on nothing",
+        "**done** (the operator applied it; operator action was required)",
+    ],
+)
+def test_done_marker_with_resolved_or_negated_action_stays_done(state):
+    assert jira_sync._table_state(state) == (True, False, "done")

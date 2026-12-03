@@ -63,12 +63,23 @@ STATUS_ITEM_RE = re.compile(
 
 DONE_RE = re.compile(r"\b(done|shipped|complete|provisioned|deployed|live)\b", re.I)
 NOT_DONE_RE = re.compile(r"\bnot (started|done)\b|\boperator action\b|\bblocked\b", re.I)
-LEADING_DONE_RE = re.compile(r"^\s*(?:\*\*)?(done|shipped|complete|provisioned|deployed|live)\b", re.I)
-EXPLICIT_OPEN_RE = re.compile(
-    r"\bnot (?:started|done)\b|\bblocked\b|"
-    r"\boperator action\b[^.;)]{0,80}\b(?:pending|open|remaining|not yet|still)\b|"
-    r"\b(?:pending|open|remaining|not yet|still)\b[^.;)]{0,80}\boperator action\b",
+LEADING_DONE_RE = re.compile(
+    r"^\s*(?:\*\*)?(done|shipped|complete|provisioned|deployed|live)\b", re.I
+)
+EXPLICIT_OPEN_RE = re.compile(r"\bnot (?:started|done)\b|\bblocked\b", re.I)
+BLOCKED_NEGATION_RE = re.compile(r"\b(?:not blocked|blocked on nothing)\b", re.I)
+OPERATOR_ACTION_RE = re.compile(r"\boperator action\b", re.I)
+OPERATOR_ACTION_RESOLVED_RE = re.compile(
+    r"\bno operator action (?:remaining|required|pending|needed)\b|"
+    r"\boperator action (?:was required|(?:was|has been) (?:applied|performed|completed|done))\b|"
+    r"\bapply is a deliberate operator action\b",
     re.I,
+)
+OPERATOR_ACTION_PENDING_RE = re.compile(
+    r"\b(?:pending|still|awaiting|outstanding|todo|not yet|to apply|requires?)\b", re.I
+)
+NO_OPERATOR_ACTION_RE = re.compile(
+    r"\bno operator action (?:remaining|required|pending|needed)\b", re.I
 )
 ADR_RE = re.compile(r"\bD(\d{1,3})\b")
 
@@ -156,7 +167,13 @@ def _status_line(body: str) -> str:
 def _table_state(state: str) -> tuple[bool, bool, str | None]:
     """Read the leading status separately from historical action prose."""
     lead = LEADING_DONE_RE.match(state)
-    explicit_open = bool(EXPLICIT_OPEN_RE.search(state))
+    explicit_open = bool(EXPLICIT_OPEN_RE.search(BLOCKED_NEGATION_RE.sub("", state)))
+    action_state = NO_OPERATOR_ACTION_RE.sub("", state)
+    if OPERATOR_ACTION_RE.search(action_state):
+        if OPERATOR_ACTION_PENDING_RE.search(
+            action_state
+        ) or not OPERATOR_ACTION_RESOLVED_RE.search(action_state):
+            explicit_open = True
     if lead:
         return not explicit_open, explicit_open, lead.group(1).lower()
     # A row headed "operator action" is open even if its explanation mentions
