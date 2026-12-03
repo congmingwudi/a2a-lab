@@ -170,6 +170,8 @@ def test_ws19_original_item_two_state_keeps_done_marker():
         "done; operator action outstanding",
         "**done** (code), operator action TODO",
         "**done** (code only; operator action still pending)",
+        "**done** (operator action was applied; another operator action needed for prod)",
+        "**done** (operator action was required; a second operator action rotates the key)",
     ],
 )
 def test_done_marker_with_outstanding_operator_action_stays_open(state):

@@ -76,10 +76,9 @@ OPERATOR_ACTION_RESOLVED_RE = re.compile(
     re.I,
 )
 OPERATOR_ACTION_PENDING_RE = re.compile(
-    r"\b(?:pending|still|awaiting|outstanding|todo|not yet|to apply|requires?)\b", re.I
-)
-NO_OPERATOR_ACTION_RE = re.compile(
-    r"\bno operator action (?:remaining|required|pending|needed)\b", re.I
+    r"\b(?:pending|still|awaiting|outstanding|todo|not yet|to apply|requires?|"
+    r"needed|required|open|remaining)\b",
+    re.I,
 )
 ADR_RE = re.compile(r"\bD(\d{1,3})\b")
 
@@ -168,12 +167,11 @@ def _table_state(state: str) -> tuple[bool, bool, str | None]:
     """Read the leading status separately from historical action prose."""
     lead = LEADING_DONE_RE.match(state)
     explicit_open = bool(EXPLICIT_OPEN_RE.search(BLOCKED_NEGATION_RE.sub("", state)))
-    action_state = NO_OPERATOR_ACTION_RE.sub("", state)
-    if OPERATOR_ACTION_RE.search(action_state):
-        if OPERATOR_ACTION_PENDING_RE.search(
-            action_state
-        ) or not OPERATOR_ACTION_RESOLVED_RE.search(action_state):
-            explicit_open = True
+    action_state = OPERATOR_ACTION_RESOLVED_RE.sub("", state)
+    if OPERATOR_ACTION_RE.search(state) and (
+        OPERATOR_ACTION_RE.search(action_state) or OPERATOR_ACTION_PENDING_RE.search(action_state)
+    ):
+        explicit_open = True
     if lead:
         return not explicit_open, explicit_open, lead.group(1).lower()
     # A row headed "operator action" is open even if its explanation mentions
