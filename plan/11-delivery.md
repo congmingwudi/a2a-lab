@@ -1,5 +1,13 @@
 # Delivery record — the Jira board and what it is allowed to say
 
+**Historical record (2026-12-02, D127/WS37):** The Jira app on the lab site
+was deactivated after inactivity and Jira is retired as the workstream
+management tool. This document preserves the board design as a team-process
+example. The active delivery view is This A2A Lab Project in the console,
+sourced from `plan/07-workstreams.md` and `config/workstream_status.yaml`.
+The Claude `architecture-sweep` reconciles high-level status. The Jira sync
+script is archival and is not part of routine workstream completion.
+
 The lab's scope lives in `plan/07-workstreams.md` and its reasoning in
 `plan/00-decisions.md`. This file is the third thing: the map between those
 documents and the **A2A** Jira board, so the board can be a delivery view

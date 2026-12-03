@@ -5687,3 +5687,60 @@ task secret, or Dockerfile change is needed for the local evaluation; the new
 Details copy requires a full console image rebuild when published.
 
 **Status.** DECIDED 2026-12-01; local implementation under WS26 item 11.
+
+## 2026-12-02 — D126: Keep the delivery record in the console while Jira is inactive
+
+**Context.** The lab's Jira app on `congmingwudi.atlassian.net` was deactivated
+after inactivity. The operator wants a useful project record without maintaining
+a board until people are collaborating on the project.
+
+**Decision.** The Project page lists workstreams at high level, with explicit
+status, last record-update date, and a completion date only when documented.
+`plan/07-workstreams.md` remains the source for scope and evidence;
+`config/workstream_status.yaml` is the dated status register. Finished roadmap
+plans (`horizon: done`) render in the Project page's What's Done section rather
+than in What's Next. The console does not require a Jira subscription or show
+individual work items. The historical one-way Jira sync remains available if a
+team board becomes useful again.
+
+**Consequence.** Update the status register whenever a workstream changes state.
+Do not infer completion from Jira story arithmetic or invent missing dates.
+Publishing a status change requires a full console image rebuild because the
+status file is baked into the image.
+
+**Status.** DECIDED 2026-12-02; WS36.
+
+## 2026-12-02 — D127: Retire Jira from active workstream management
+
+**Context.** The lab's Jira subscription expired after inactivity. The first
+console status register (D126) was initialized conservatively, so delivered,
+blocked and deferred work all appeared as "In progress." The operator no longer
+needs a board until people collaborate on the project.
+
+**Decision.** `plan/07-workstreams.md` holds scope and evidence;
+`config/workstream_status.yaml` holds the current high-level status and dates;
+the console publishes both. Statuses are **complete** (agreed scope closed),
+**delivered** (usable result shipped, named follow-up/exit check remains),
+**in-progress** (active build), and **blocked** (external entitlement, decision,
+or dependency). A missing completion date stays unrecorded. The Project API
+parses plan headings without importing the Jira sync script. Jira sync and its
+delivery design remain historical examples, not an active workstream step.
+
+The Claude `architecture-sweep` workflow also checks the status register
+against workstream evidence and updates verified stale rows. Its status pass
+must not infer completion merely from code presence or from the old Jira story
+count. The `workstream-honesty` workflow retains item-level auditing but stops
+querying the expired board.
+
+**Consequence.** Workstream status changes ship through a full console image
+rebuild. The archived Jira script can be used again only after a deliberate
+decision to restore a team board.
+
+**Status.** DECIDED 2026-12-02; WS37.
+
+**Date-audit addendum (2026-12-02).** Historical completion dates in the
+status register use dated workstream items and git delivery commits. WS7 is
+**superseded**, not complete: its remaining scope transferred to WS13 on
+2026-07-28. A superseded workstream has no completion date; its successor
+records the delivered outcome. The architecture sweep's allowed status set
+includes `superseded` for this case.

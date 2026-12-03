@@ -3327,6 +3327,24 @@ failures so far: 37 × `component is in error state: 'sfm_AgenticConversation'`,
 `That data graph name is already taken`, still running on 11-15. That loop is why
 `default/AgenticConversation` is in ERROR. Both findings were posted to SR-01 on 2026-11-15.
 
+## 2026-12-01 — WS26 Experiment B: unit gate on labelled situations (D82, D125)
+
+`scripts/jev_gate_eval.py` — gate only, 14 situations × 3 units, bands dispatch ≥0.9 / skip ≤0.1; trace `4b955752fb3b431f8eb328815e0341ee`. Situations are AUTHOR-LABELLED (config/jev_situations.yaml) — these numbers measure agreement with the author, not with incident ground truth. Method: plan/17-jev-system-one.md.
+
+| Model | situations | recall | precision | legs saved | wrong skips | uncertain | Brier | median latency | usage |
+|---|---|---|---|---|---|---|---|---|---|
+| Jev jev-1.14.0 | 14 | 1.00 | 0.57 | 12% | 0 | 35 | 0.1069 | 170 ms | {'input_tokens': 6253, 'output_tokens': 784} |
+| OpenAI Decisions gpt-6-luna | 14 | 0.95 | 0.71 | 33% | 1 | 13 | 0.0943 | 231 ms | {'input_tokens': 8373, 'output_tokens': 0, 'total_tokens': 8373} |
+
+**Interpretation.** Decisions saved 14 of 42 possible leg calls, versus Jev's 5,
+but skipped one author-labelled needed unit: `supplier-insolvency / customer_comms`
+at p=0.03. That situation says the sole supplier stopped shipping and three
+customer programmes depend on it; the label expects a customer notice. Both
+models answered all 14 situations. Decisions has the lower Brier score on these
+labels, but the single wrong skip is material for a coverage-first gate. The
+comparison does not justify promoting Decisions to the live gate; it gives a
+specific case for prompt/threshold investigation on a separate evaluation set.
+
 ## 2026-12-01 — WS35 OpenAI Agents API ↔ Agentforce live pair (D123/D124)
 
 The saved OpenAI `gpt-6-astra` agent and dedicated Agentforce twin were live in

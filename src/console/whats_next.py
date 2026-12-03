@@ -17,9 +17,8 @@ import yaml
 
 WHATS_NEXT_PATH = Path("config/whats_next.yaml")
 
-# Presentation order for the horizon buckets; anything unlisted sorts after.
-# "done" is last on purpose: the console renders it below a "What's Done"
-# divider at the BOTTOM of the section, so the roadmap reads idea → shipped.
+# Presentation order for the horizon buckets; finished plans render in the
+# Project section while open plans render in What's Next.
 HORIZON_ORDER = ["in-flight", "planned", "exploring", "done"]
 
 

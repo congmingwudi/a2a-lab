@@ -1764,101 +1764,49 @@ def create_console_app(registry: Registry | None = None):
 
     @app.get("/api/project")
     async def project():
-        """How the lab is built and delivered (WS17, D60).
+        """High-level workstream record from the plan and its dated status file."""
+        plan = load_workstreams()
+        status_path = Path("config/workstream_status.yaml")
+        status_rows = yaml.safe_load(status_path.read_text()) if status_path.exists() else {}
+        status_rows = (status_rows or {}).get("workstreams", {})
 
-        Renders the delivery process from the PLAN and repo — never from Jira.
-        The board counts here are computed by the SAME code jira_sync.py runs
-        (scripts/jira_sync.parse_plan), so the console and the board cannot
-        disagree: both read plan/07-workstreams.md and count the same way. D58
-        made the board a one-way view generated from the plan; a panel that
-        pulled live Jira would reintroduce exactly the drift D58 removed (a
-        status true in Jira and nowhere the repo can see). The Jira link below
-        is a launch point, not a data source — nothing here reads the board.
-        """
-        import sys as _sys
+        def date_text(value: object) -> str:
+            return value.isoformat() if hasattr(value, "isoformat") else str(value or "")
 
-        scripts_dir = str(Path(__file__).resolve().parents[2] / "scripts")
-        if scripts_dir not in _sys.path:
-            _sys.path.insert(0, scripts_dir)
-        try:
-            import jira_sync
-        except Exception as exc:  # noqa: BLE001
-            return {"error": f"cannot load the plan parser: {type(exc).__name__}: {exc}"}
+        workstreams = []
+        for ws, entry in sorted(plan.items(), key=lambda item: int(item[0][2:])):
+            meta = status_rows.get(ws, {})
+            state = meta.get("status", "unrecorded")
+            raised = re.search(r"\braised (\d{4}-\d{2}-\d{2})\b", entry["title"])
+            workstreams.append(
+                {
+                    "ws": ws,
+                    "title": entry["title"],
+                    "state": state,
+                    "raised": raised.group(1) if raised else "",
+                    "updated": date_text(meta.get("updated")),
+                    "completed": date_text(meta.get("completed")),
+                }
+            )
 
-        plan = jira_sync.parse_plan()
-        # Board arithmetic, computed the way jira_sync does (parse_items + the
-        # epic-closes-on-its-stories rule). Epics = workstreams; stories = the
-        # work items in each. A narrative-only workstream has an epic and no
-        # stories, and stays OPEN even when it shipped — the same safe-direction
-        # rule jira_sync applies, restated here so the counts match the board.
-        epics = len(plan)
-        epics_done = sum(1 for w in plan if w["done"])
-        stories = sum(len(w["items"]) for w in plan)
-        stories_done = sum(1 for w in plan for it in w["items"] if it["done"])
-        narrative = sum(1 for w in plan if not w["items"] and w["status"])
-        not_started = sum(1 for w in plan if not w["items"] and not w["status"])
-
-        workstreams = [
-            {
-                "ws": w["ws"],
-                "title": w["title"],
-                "done": w["done"],
-                "status": w["status"],
-                "adrs": w["adrs"],
-                "items_total": len(w["items"]),
-                "items_done": sum(1 for it in w["items"] if it["done"]),
-                "shape": (
-                    "stories" if w["items"] else "narrative" if w["status"] else "not-started"
-                ),
-                "items": [
-                    {"n": it["n"], "summary": it["summary"], "done": it["done"]}
-                    for it in w["items"]
-                ],
-            }
-            for w in plan
-        ]
-
-        site = os.environ.get("JIRA_SITE_URL", "").rstrip("/")
-        project_key = os.environ.get("JIRA_PROJECT_KEY", "A2A")
-        # Launch-out only. The board is browsed in Jira; the console never reads
-        # it back (D60). Empty when JIRA_SITE_URL is unset — the UI then says the
-        # board is generated but not linked, rather than showing a dead button.
-        jira_url = f"{site}/jira/software/projects/{project_key}/boards" if site else ""
+        counts = {
+            "total": len(workstreams),
+            "complete": sum(w["state"] == "complete" for w in workstreams),
+            "delivered": sum(w["state"] == "delivered" for w in workstreams),
+            "in_progress": sum(w["state"] == "in-progress" for w in workstreams),
+            "blocked": sum(w["state"] == "blocked" for w in workstreams),
+            "superseded": sum(w["state"] == "superseded" for w in workstreams),
+            "unrecorded": sum(w["state"] == "unrecorded" for w in workstreams),
+        }
 
         return {
-            "counts": {
-                "epics": epics,
-                "epics_done": epics_done,
-                "stories": stories,
-                "stories_done": stories_done,
-                "narrative_epics": narrative,
-                "not_started_epics": not_started,
-            },
+            "counts": counts,
             "workstreams": workstreams,
-            "jira": {"url": jira_url, "site": site, "project_key": project_key},
-            # The delivery process, cited so the D-chips and doc-chips linkify.
-            "process": (
-                "The lab is built in **workstreams** (WS1…), each an epic. Scope for a "
-                "workstream lives in `plan/07-workstreams.md` and the reasoning behind "
-                "every choice is an ADR in `plan/00-decisions.md` — 58 of them and "
-                "counting. Work items inside a workstream become stories; a workstream "
-                "the plan records only as narrative becomes an epic with no stories, "
-                "because turning prose into stories would invent a granularity the "
-                "work never had (D58).\n\n"
-                "The board is **generated one way** from the plan by "
-                "`scripts/jira_sync.py` and read as a delivery view in Jira. Nothing "
-                "reads it back: a status edited only in Jira is a status the plan and "
-                "the console never see (D58, D60). The counts on this page are computed "
-                "by the same parser `jira_sync.py` uses, so this page and the board "
-                "cannot disagree — they are the same arithmetic over the same file."
-            ),
+            "done_plans": [p for p in load_plans() if p.get("horizon") == "done"],
             "docs": [
-                {"path": "plan/07-workstreams.md", "label": "Workstreams — the scope, per WS"},
-                {"path": "plan/00-decisions.md", "label": "Decisions (ADRs) — the reasoning"},
-                {
-                    "path": "plan/11-delivery.md",
-                    "label": "Delivery record — how the board is generated",
-                },
+                {"path": "plan/07-workstreams.md", "label": "Workstream scope and evidence"},
+                {"path": "config/workstream_status.yaml", "label": "Dated delivery status"},
+                {"path": "plan/00-decisions.md", "label": "Decisions and reasoning"},
             ],
         }
 

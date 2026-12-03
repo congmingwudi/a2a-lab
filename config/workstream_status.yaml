@@ -1,0 +1,48 @@
+# High-level project record for the console. Update a row's status and updated
+# date when its delivery status changes; completed is the documented completion
+# date, left empty when the plan does not establish one. Status meanings:
+# complete = scoped workstream closed; delivered = usable result shipped but
+# follow-up/exit criterion remains; in-progress = active build; blocked = an
+# external decision, entitlement, or dependency prevents completion;
+# superseded = the scope moved into a successor workstream, without a completed
+# deliverable in this workstream. Dates are local calendar dates from the cited
+# plan or git record, not the date this register was first written.
+# Scope and evidence stay in plan/07-workstreams.md. No Jira is required.
+workstreams:
+  WS1:  {status: complete, updated: 2026-12-02, completed: 2026-07-19}
+  WS2:  {status: complete, updated: 2026-12-02, completed: 2026-07-19}
+  WS3:  {status: complete, updated: 2026-12-02, completed: 2026-07-23}  # WS3 capstone dfc4370
+  WS4:  {status: complete, updated: 2026-12-02, completed: 2026-08-19}  # paired live e80010d
+  WS5:  {status: complete, updated: 2026-12-02, completed: 2026-08-04}
+  WS6:  {status: delivered, updated: 2026-12-03}
+  WS7:  {status: superseded, updated: 2026-12-02}  # scope transferred to WS13, 2026-07-28
+  WS8:  {status: delivered, updated: 2026-12-02}
+  WS9:  {status: blocked, updated: 2026-12-02}
+  WS10: {status: in-progress, updated: 2026-12-02}
+  WS11: {status: delivered, updated: 2026-12-02}
+  WS12: {status: delivered, updated: 2026-12-02}
+  WS13: {status: complete, updated: 2026-12-02, completed: 2026-07-28}  # six items dated
+  WS14: {status: blocked, updated: 2026-12-02}
+  WS15: {status: complete, updated: 2026-12-02, completed: 2026-07-29}  # seven items dated
+  WS16: {status: delivered, updated: 2026-12-02}
+  WS17: {status: complete, updated: 2026-12-02, completed: 2026-07-30}
+  WS18: {status: complete, updated: 2026-12-02, completed: 2026-07-31}
+  WS19: {status: in-progress, updated: 2026-12-02}
+  WS20: {status: complete, updated: 2026-12-02, completed: 2026-08-10}  # 9397bdf
+  WS21: {status: blocked, updated: 2026-12-02}
+  WS22: {status: delivered, updated: 2026-12-02}
+  WS23: {status: complete, updated: 2026-12-02, completed: 2026-08-13}  # item 12: 1df8a15
+  WS24: {status: blocked, updated: 2026-12-02}
+  WS25: {status: in-progress, updated: 2026-12-02}
+  WS26: {status: complete, updated: 2026-12-02, completed: 2026-12-01}
+  WS27: {status: in-progress, updated: 2026-12-02}
+  WS28: {status: delivered, updated: 2026-12-02}
+  WS29: {status: blocked, updated: 2026-12-02}
+  WS30: {status: blocked, updated: 2026-12-02}
+  WS31: {status: delivered, updated: 2026-12-02}
+  WS32: {status: delivered, updated: 2026-12-02}
+  WS33: {status: delivered, updated: 2026-12-02}
+  WS34: {status: complete, updated: 2026-12-02, completed: 2026-11-15}  # closed: d637d14
+  WS35: {status: complete, updated: 2026-12-02, completed: 2026-12-01}
+  WS36: {status: complete, updated: 2026-12-02, completed: 2026-12-02}
+  WS37: {status: complete, updated: 2026-12-02, completed: 2026-12-02}

@@ -316,36 +316,35 @@ they fan out many subagents, so they cost real tokens):
   numbers must trace to plan/03-results.md or a dated ADR, observed claims
   to plan/*.md, refs to docs that discuss the topic; problems are
   adversarially verified.
-- **architecture-sweep** — one agent per architectural assertion (a diagram, a
-  console Details pane, a plan paragraph saying where something runs), checked
-  against the deploy scripts and live cloud state. Its failure mode is DRIFT
-  after a change that was itself correct: a component that has been hosted still
-  drawn as local, a manual step that now runs on a schedule. Deliberately NOT
-  part of matrix-honesty-sweep — that one audits protocol CLAIMS against
-  recorded runs, this audits PICTURES against infrastructure, and a sweep with
-  two evidence bases produces findings nobody knows how to act on. Run it after
-  anything moves host; the CLAUDE.md rule is what stops the drift in the first
-  place, and this catches what the rule missed.
+- **architecture-sweep** — checks architectural assertions against deploy
+  scripts and live cloud state, then audits every high-level workstream status
+  in `config/workstream_status.yaml` against its plan section, code, deployment
+  and measured evidence. Proposed status changes get an adversarial verification
+  pass; only upheld corrections are written, in one pass, with an updated date.
+  Completion dates require a dated source. It also redraws stale diagram twins.
+  Run after a component or workstream changes. A changed status register needs
+  a full console image rebuild to appear hosted (D127).
 - **workstream-honesty** — one agent per `## WS<n>` in plan/07-workstreams.md,
   each item's recorded state checked against BUILD evidence (code/config,
   deploy scripts, git, measured runs in plan/03) — drift in either direction
   (a shipped item still marked in-progress, or a done mark the code does not
   back). Drifts pass an adversarial refute stage that keeps the plan's original
-  claim when uncertain. Then a **read-only** Jira reconcile: it derives the
-  expected board from `jira_sync.parse_plan()` and diffs it against the live
-  board to enumerate orphans (`stale` / `missing` / duplicate summaries), the
-  first half of the prune loop in plan/11-delivery.md. Deliberately NOT part of
-  matrix-honesty-sweep — that audits protocol claims, this audits DELIVERY
-  state against the build. It proposes plan edits and lists board orphans; it
-  never edits plan/07 and never deletes a Jira issue (both are operator steps —
-  correct the plan, re-run jira_sync `--apply`, then prune the reviewed key
-  list per plan/11). Run it after a build push or before a demo.
+  claim when uncertain. It proposes item-line edits in plan/07 but never reads
+  or writes the retired Jira board. The architecture sweep owns the high-level
+  dated status register. Run after a build push or before a demo.
 
-All four are read-only against the repo and the board (they report and, for
-workstream-honesty, PROPOSE — they don't edit the plan or write Jira); best run
-before demos or publishing. Headless subagents can't do interactive auth, so
-keep deploys and org operations out of workflow scripts. The reconcile stage
-here only reads Jira (search/GET); applying the sync and pruning stay manual.
+The architecture sweep writes verified status-register corrections and diagram
+twins. The other three workflows report findings; workstream-honesty proposes
+item-line edits. None contacts Jira. Headless subagents cannot do interactive
+auth, so keep deploys and org operations out of workflow scripts.
+
+Codex has matching entry skills under `.agents/skills/` for each of the four
+names above. They share `skills/honesty-sweeps/SKILL.md`; invoke
+`$honesty-sweeps` to request multiple modes. Each inventories all claims,
+challenges proposed discrepancies,
+and writes the full result to the same gitignored `traces/workflows/` archive.
+Its architecture mode alone may apply verified dated-status corrections and
+redraw stale diagram twins; it does not deploy or contact Jira.
 
 ## 10. Lab Guide (D35)
 

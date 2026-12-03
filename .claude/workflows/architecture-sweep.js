@@ -1,11 +1,13 @@
 export const meta = {
   name: 'architecture-sweep',
-  description: 'Check every architecture diagram and console Details pane against how the lab is actually deployed',
-  whenToUse: 'After a component moves host, changes identity, or stops being manual: verify no diagram or console copy still describes the old shape',
+  description: 'Check architecture claims and dated workstream status against deployed evidence',
+  whenToUse: 'After a component or workstream changes: verify diagrams, console copy and workstream status reflect what actually shipped',
   phases: [
     { title: 'Inventory', detail: 'collect every architectural assertion — diagrams, Details panes, plan prose' },
     { title: 'Check', detail: 'one agent per assertion, against deploy scripts and live infrastructure' },
     { title: 'Verify', detail: 'adversarial refutation before anything is reported as wrong' },
+    { title: 'Workstreams', detail: 'audit every dated status against plan, build and deploy evidence; verify proposed changes' },
+    { title: 'Status update', detail: 'apply only verified status-register corrections in one edit pass' },
     { title: 'Drawings', detail: 'redraw + rebuild + restamp every draw.io twin whose mermaid moved on (D113)' },
     { title: 'Log', detail: 'persist the run to traces/workflows/ (gitignored)' },
   ],
@@ -110,6 +112,43 @@ const VERDICT = {
   },
 }
 
+const WS_INDEX = {
+  type: 'object',
+  required: ['workstreams'],
+  properties: {
+    workstreams: {
+      type: 'array',
+      items: { type: 'object', required: ['ws', 'recorded'], properties: {
+        ws: { type: 'string' }, recorded: { type: 'string' },
+      } },
+    },
+  },
+}
+
+const WS_STATUS = {
+  type: 'object',
+  required: ['ws', 'recorded', 'proposed', 'drift', 'reason', 'evidence'],
+  properties: {
+    ws: { type: 'string' }, recorded: { type: 'string' }, proposed: { type: 'string' },
+    drift: { type: 'boolean' }, reason: { type: 'string' },
+    completed: { type: 'string', description: 'YYYY-MM-DD only if a source documents completion; otherwise empty' },
+    evidence: { type: 'array', items: { type: 'string' } },
+  },
+}
+
+const WS_STATUS_VERDICT = {
+  type: 'object', required: ['upheld', 'reason'], properties: {
+    upheld: { type: 'boolean' }, reason: { type: 'string' },
+  },
+}
+
+const WS_STATUS_APPLIED = {
+  type: 'object', required: ['updated', 'skipped'], properties: {
+    updated: { type: 'array', items: { type: 'string' } },
+    skipped: { type: 'array', items: { type: 'string' } },
+  },
+}
+
 const EVIDENCE = `
 Ground every judgement in what the repo and the clouds actually say, in this order:
   1. deploy/**/*.sh and deploy/**/*.py — what is CREATED, and where
@@ -204,6 +243,71 @@ const unverifiable = flat.filter(f => f.verdict === 'unverifiable')
 
 log(`${stale.length} confirmed stale · ${unverifiable.length} unverifiable · ${flat.length - stale.length - unverifiable.length} accurate`)
 
+// D127: the console's dated workstream register is the active delivery view.
+// Audit it as part of this sweep, with a separate evidence basis from the
+// architectural assertions above. Never infer "complete" from Jira story
+// arithmetic or from code merely existing; delivery and exit evidence matter.
+phase('Workstreams')
+const wsIndex = await agent(
+  'From the repo root, list every `## WS<n> —` heading in plan/07-workstreams.md ' +
+    'and its current `status` in config/workstream_status.yaml. Return only ' +
+    '{workstreams:[{ws,recorded}]} sorted numerically; use recorded="missing" ' +
+    'when a heading has no register row. Do not read or call Jira.',
+  { schema: WS_INDEX, label: 'workstream-index', agentType: 'general-purpose', effort: 'low' },
+)
+const wsReviews = await pipeline(
+  (wsIndex && wsIndex.workstreams) || [],
+  w => agent(`
+Audit the HIGH-LEVEL status of ${w.ws}, recorded as ${w.recorded}.
+Read its exact section in plan/07-workstreams.md, its row in
+config/workstream_status.yaml, relevant code/config, deploy record and measured
+results in plan/03-results.md. Do not call Jira or count Jira stories.
+
+Choose one status: complete = agreed scope closed; delivered = usable result
+shipped but a named follow-up or exit check remains; in-progress = active build;
+blocked = external entitlement, decision or dependency prevents completion;
+superseded = remaining scope transferred to a named successor workstream.
+If evidence is ambiguous, preserve the recorded status. A missing row is drift.
+Only propose a completion date when a dated source proves it; never use today's
+audit date as a substitute for an unknown historical completion date.
+Set drift=true only when a change is supported, and cite exact file/section or
+recorded run for every proposed change. Report reason and evidence.
+`, { schema: WS_STATUS, label: `ws-status:${w.ws}`, phase: 'Workstreams', agentType: 'general-purpose' }),
+  f => {
+    if (!f || !f.drift) return f
+    return agent(`
+Try to refute this workstream status change. Re-read the cited evidence and the
+workstream's explicit exit criteria. A shipped core with an open required exit
+check is delivered, not complete; a deferred future experiment is not
+automatically a blocker for a deliberately narrower completed scope.
+Proposal: ${JSON.stringify(f)}
+Default upheld=false when uncertain. Do not edit files or call Jira.
+`, { schema: WS_STATUS_VERDICT, label: `verify-ws:${f.ws}`, phase: 'Workstreams', agentType: 'general-purpose' })
+      .then(v => ({ ...f, upheld: !!(v && v.upheld), verification: v && v.reason }))
+  },
+)
+const wsCorrections = wsReviews.filter(f => f && f.drift && f.upheld)
+let wsApplied = { updated: [], skipped: [] }
+if (wsCorrections.length) {
+  phase('Status update')
+  wsApplied = await agent(`
+Apply ONLY these verified high-level workstream status corrections to
+config/workstream_status.yaml, in one edit pass:
+${JSON.stringify(wsCorrections)}
+
+Re-read each row immediately before editing. Preserve all other fields and
+workstreams. Set updated to today's UTC calendar date for a changed row. Set
+completed only when the verified proposal includes a documented date; leave an
+unknown completion date empty. If the source changed since review or the
+correction is ambiguous, skip it and report why. Do not edit plan item states,
+call Jira, or deploy the console. Validate YAML after editing and return the
+updated and skipped WS ids. The console image needs a separate full rebuild to
+publish these file changes.
+`, { schema: WS_STATUS_APPLIED, label: 'apply-workstream-status', phase: 'Status update', agentType: 'general-purpose' })
+}
+
+log(`workstreams: ${(wsIndex?.workstreams || []).length} checked · ${wsCorrections.length} verified corrections · ${(wsApplied?.updated || []).length} applied`)
+
 // THE DRAWINGS (D113). The phases above REPORT drift in the mermaid and copy —
 // they do not edit plan/09, because a "stale" verdict is a judgement and the fix
 // belongs to whoever owns the change. The draw.io twins are different: they have
@@ -282,6 +386,12 @@ const result = {
   stale: stale.map(f => ({ where: f.where, about: f.about, detail: f.detail, fix: f.fix })),
   unverifiable: unverifiable.map(f => ({ where: f.where, detail: f.detail })),
   checked: flat.length,
+  workstreams: {
+    checked: (wsIndex && wsIndex.workstreams || []).length,
+    corrections: wsCorrections,
+    applied: wsApplied,
+    needsConsoleRebuild: !!(wsApplied && wsApplied.updated && wsApplied.updated.length),
+  },
   drawings: {
     redrawn: (stampResult && stampResult.stamped) || [],
     refused: (stampResult && stampResult.refused) || [],

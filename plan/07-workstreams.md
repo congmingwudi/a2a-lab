@@ -844,6 +844,10 @@ one-day workaround rather than needing the whole workstream.
 
 ## WS7 — Hosted completion: retire the laptop from the runtime path
 
+**Final status:** Superseded by WS13 on 2026-07-28. WS7's remaining hosting
+scope moved there; WS13 records the completed hosted runtime. WS7 has no
+separate completion date.
+
 **Goal.** Every component the lab demonstrates runs in a cloud someone else
 operates. Today "hosted mode" is far narrower than it sounds and the gap is
 worth stating precisely:
@@ -3383,6 +3387,11 @@ workstream's Forecast tab shows real bands.
 
 ## WS23 — Agentforce Session Trace OTel API: a standard route to the same obs data (raised 2026-08-12, D73)
 
+**Delivery status (2026-12-02): complete for the parallel beta route.** The
+source, live validation, Session Trace console surface, and labelled sessions
+are built. Item 11 is a future promotion gate, deliberately excluded by D73
+until the API supports bulk reads and leaves beta.
+
 **What this is.** Agentforce shipped a Session Trace OpenTelemetry API
 ([otel-api.html](https://developer.salesforce.com/docs/ai/agentforce/guide/otel-api.html),
 beta): `GET /services/data/v66.0/einstein/audit/otel/{session-id}` returns a
@@ -3566,6 +3575,11 @@ batch, not the original roadmap's “Batch 4 — observability completeness” g
 
 
 ## WS26 — Jev System One: a calibrated decision service in the lab (raised 2026-10-02, D82)
+
+**Delivery status (2026-12-02): complete for the agreed Jev gate, calibration,
+and OpenAI Decisions comparison.** Experiment A's protocol-fidelity adapter
+was explicitly deferred in D82; it is a future experiment, not an unshipped
+part of the live gate or calibration result.
 
 TypeSafe AI's Jev answers typed questions about a piece of state with a
 probability and a confidence instead of generated text. It is not an agent
@@ -3918,3 +3932,44 @@ existing lab bridge and observability tables.
    hosted harvest secret, and confirm managed-session rows, usage, and OTLP
    spans appear in the existing observability views (10 sessions, 140 events,
    44 spans; all three coverage signals complete on 2026-12-01).
+
+## WS36 — Console workstream status without Jira (raised 2026-12-02, D126)
+
+**Status.** Complete and published 2026-12-02. The Jira subscription for the lab site was
+deactivated after inactivity. The operator chose to keep the delivery overview
+inside the console and defer rebuilding a Jira board until team collaboration
+creates a need for it.
+
+1. ✅ Record one explicit high-level status, record-update date, and documented
+   completion date per workstream in `config/workstream_status.yaml`.
+2. ✅ Replace the Project page's epic/story counts and item rows with a dated
+   workstream table; keep scope and evidence in this plan.
+3. ✅ Move finished roadmap plans from What's Next into the Project page's
+   What's Done section; keep `config/whats_next.yaml` as their source.
+4. ✅ Verify the API contract and JavaScript syntax.
+5. ✅ Publish through a full console image rebuild because the image includes
+   `src/`, `config/`, and `plan/`.
+
+## WS37 — Retire Jira as the lab's workstream management tool (raised 2026-12-02, D127)
+
+**Status.** Complete 2026-12-02. The Jira subscription expired after inactivity.
+The lab now manages high-level delivery status in the repository and publishes
+it through This A2A Lab Project in the console. The old Jira sync script and
+board history remain archival examples; neither is in the active delivery path.
+
+1. ✅ Reconcile every workstream's high-level status against its plan, delivered
+   code, and recorded runs; distinguish complete, delivered with follow-ups,
+   active build, and externally blocked work in `config/workstream_status.yaml`.
+2. ✅ Remove the Project API's import of `jira_sync.py`; parse workstream headings
+   directly from the plan and join them to the dated status register.
+3. ✅ Update the console's status labels, counts, and Details explanation so a
+   shipped but unfinished workstream does not read as active development.
+4. ✅ Replace routine Jira sync instructions with the plan + status-register
+   workflow and mark the Jira delivery document as historical.
+5. ✅ Add status reconciliation to the Claude architecture sweep and retire the
+   Jira board read from the workstream-honesty workflow.
+6. ✅ Verify the changed console and workflow code, full-rebuild and deploy the
+   console, and smoke the hosted Project API.
+7. ✅ Audit historical completion dates against dated workstream items and Git
+   delivery commits; fill the seven supported blanks and mark WS7 superseded
+   because its remaining scope transferred to WS13 (D127).

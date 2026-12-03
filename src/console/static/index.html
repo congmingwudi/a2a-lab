@@ -839,8 +839,7 @@
   .pill-pending { color: #d9973a; border-color: color-mix(in srgb, #d9973a 45%, var(--border)); }
   .pill-delivered { color: var(--rest); border-color: color-mix(in srgb, var(--rest) 45%, var(--border)); }
   svg.spark { display: block; }
-  /* Open story rows read one notch quieter than done ones, so a scan of the
-     Stories tab lands on what is still outstanding. */
+  /* Muted rows remain available to other observational tables. */
   .obs-table tr.row-open td { color: var(--muted); }
   .obs-pipe { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; margin: 10px 0 4px; }
   .obs-pipe .stage { flex: 1 1 150px; min-width: 150px; background: var(--card); border: 1px solid var(--border);
@@ -1244,6 +1243,10 @@
      that finished. A distinct hue keeps "What's Done" from reading as one more
      horizon. */
   .ins-status.wn-done { --ist: var(--a2a); }
+  .ins-status.ws-delivered { --ist: var(--rest); }
+  .ins-status.ws-in-progress { --ist: var(--agentforce-api); }
+  .ins-status.ws-blocked { --ist: var(--err); }
+  .ins-status.ws-superseded { --ist: var(--muted); }
   /* horizon dot beside a heading / sidebar row — the chip's colour, minus text */
   .wn-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px;
             margin-right: 6px; vertical-align: middle;
@@ -1252,14 +1255,13 @@
   .wn-dot.planned { --wndot: var(--agentforce-api); }
   .wn-dot.exploring { --wndot: var(--mcp); }
   .wn-dot.done { --wndot: var(--a2a); }
-  /* "What's Done" divider — the clear break the roadmap earns before its
-     retired plans. A full-width rule with a titled chip sitting on it. */
+  /* "What's Done" divider in the Project view. */
   .wn-done-divider { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
             margin: 28px 0 12px; padding-top: 18px; border-top: 2px solid var(--border); }
   .wn-done-title { font: 700 13px var(--font-ui); text-transform: uppercase;
             letter-spacing: .08em; color: var(--fg); white-space: nowrap; }
   .wn-done-note { font: 400 11.5px var(--font-ui); color: var(--muted); }
-  /* the finished cards read one notch quieter than the open roadmap above */
+  /* finished plan cards sit below the workstream table */
   .flow.wn-done .ins-card { opacity: .92; }
   /* a D<n> ref before linkifyDecisions upgrades it — reads as a chip either way */
   .wn-ref { font: 600 9.5px var(--font-mono); color: var(--muted); }
@@ -1894,7 +1896,7 @@
           <summary onclick="projectNav(event)"><svg class="sicon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.2h10v11.6H3z"/><path d="M5.4 5.2h5.2M5.4 8h5.2M5.4 10.8h3"/></svg>This A2A Lab Project <span class="count" id="projectCount"></span></summary>
           <div class="acc-body">
             <div class="traces-tools">
-              <span class="hint">How the lab is built and delivered — workstreams, ADRs, the generated board.</span>
+              <span class="hint">Workstream status, completion dates, and delivered roadmap plans.</span>
             </div>
             <div id="projectSide"></div>
           </div>
@@ -2156,7 +2158,7 @@ const SIGNED_IN_LOADERS = [
   loadInsights,
   loadWhatsNext,       // the roadmap-horizon plans (config/whats_next.yaml)
   loadBuildTelemetry,  // coding agents telemetry + the cost brief
-  loadProject,         // WS17: This A2A Lab Project — board counts from the plan
+  loadProject,         // WS36: dated workstream status and completed roadmap plans
   loadMonitoring,      // WS18: A2A Lab Monitoring — usage aggregates from lab.usage_events
   loadBriefOutcomes,   // WS25 b3: Scheduled Brief Delivery — the watcher's delivery ledger
   loadInfra,           // Track B: Infrastructure Metrics — cross-cloud runtime grid
@@ -7738,27 +7740,21 @@ window.buildNav = ev => {
   renderSidebar(); renderMain(true);
 };
 
-// ---- This A2A Lab Project (WS17, D60) --------------------------------------
-// The lab's delivery process, rendered FROM THE PLAN — never from Jira. The
-// board counts here are computed by the same parser scripts/jira_sync.py runs,
-// so this page and the generated board cannot disagree; the Jira link is a
-// launch-out, not a data source (D58, D60). One-canvas template like every
-// other section: a thing (the delivery record) and what is behind it (Details).
+// ---- This A2A Lab Project (WS17, D126) -------------------------------------
+// Dated workstream status comes from plan/07 and config/workstream_status.yaml.
+// Finished roadmap plans move here from What's Next. The board is optional.
 let projectData = null;
 let projectTab = "run";
 
 async function loadProject() {
   try {
     const r = await fetch(apiUrl("/api/project"));
-    if (r.status === 404) return; // console server predates this API
+    if (r.status === 404) return;
     projectData = await r.json();
     const count = document.getElementById("projectCount");
-    // Epics done / total — the same headline the board shows, and the one
-    // number that reads correctly without its caveat (narrative epics stay
-    // open by design, which the Run tab explains next to it).
     if (count) {
       const c = projectData.counts;
-      count.textContent = c ? `${c.epics_done}/${c.epics}` : "";
+      count.textContent = c ? `${c.complete}/${c.total}` : "";
     }
     renderProjectSide();
     if (view && view.type === "project") renderMain(true);
@@ -7773,24 +7769,18 @@ function renderProjectSide() {
       ? esc(projectData.error) : "Loading…"}</div>`;
     return;
   }
-  // Each row is a deep link into the canvas tab that shows the thing it counts:
-  // clicking "Workstreams closed" opens the section on its "Workstreams closed"
-  // tab, not just the overview. The header itself (projectNav) opens the
-  // Delivery overview. Three plainly-labelled rows rather than one packed
-  // "6/17 · 53/58" line — a workstream is an epic, open until its stories are
-  // done (narrative-only ones stay open by design; the canvas explains that).
   const c = projectData.counts;
-  if (!c) { el.innerHTML = ""; return; }
-  const open = c.epics - c.epics_done;
   const cur = tab => (view && view.type === "project" && projectTab === tab) ? " on" : "";
   const row = (tab, label, value) => `
     <div class="obs-plat${cur(tab)}" onclick="projectGoTab(event, '${tab}')">
       <span>${label}</span><span class="count">${value}</span>
     </div>`;
   el.innerHTML =
-    row("closed", "Workstreams closed", c.epics_done) +
-    row("open", "Workstreams open", open) +
-    row("stories", "Stories", `${c.stories_done} / ${c.stories}`);
+    row("run", "All workstreams", c.total) +
+    row("complete", "Complete", c.complete) +
+    row("delivered", "Delivered", c.delivered) +
+    row("open", "Open / blocked", c.in_progress + c.blocked + c.unrecorded) +
+    row("superseded", "Superseded", c.superseded);
 }
 
 window.projectNav = ev => {
@@ -7800,14 +7790,7 @@ window.projectNav = ev => {
   view = { type: "project" };
   renderSidebar(); renderMain(true);
 };
-
 window.setProjectTab = id => { projectTab = id; renderProjectSide(); renderMain(true); };
-
-// Navigate to a specific project tab from anywhere (the sidebar rows). Unlike
-// setProjectTab, this also enters the project view if we are not already in it
-// and opens the (nested) accordion — a sidebar row is a deep link, not just a
-// tab switch. Re-entrant: pushNav only when the view actually changes, so
-// clicking a row while already on the page does not stack a no-op back-step.
 window.projectGoTab = (ev, tab) => {
   if (ev) ev.stopPropagation();
   projectTab = tab;
@@ -7817,247 +7800,103 @@ window.projectGoTab = (ev, tab) => {
   renderMain(true);
 };
 
-// The tabs name the THINGS in this section as peers (D57): the delivery
-// overview, the closed and open workstreams, the stories, and what's behind
-// the page. Counts ride the label so a tab reads the same as the sidebar row
-// that opens it.
-function projectTabList() {
-  const c = (projectData && projectData.counts) || {};
-  const open = (c.epics || 0) - (c.epics_done || 0);
-  return [
-    ["run", "Delivery", ""],
-    ["closed", "Workstreams closed", c.epics_done],
-    ["open", "Workstreams open", open],
-    ["stories", "Stories", c.stories != null ? `${c.stories_done}/${c.stories}` : ""],
-    ["details", "Details", ""],
-  ];
-}
-
 function projectTabbar() {
-  const tabs = projectTabList().map(([id, label, count]) =>
+  const c = (projectData && projectData.counts) || {};
+  const tabs = [
+    ["run", "Workstreams", c.total],
+    ["complete", "Complete", c.complete],
+    ["delivered", "Delivered", c.delivered],
+    ["open", "Open / blocked", (c.in_progress || 0) + (c.blocked || 0) + (c.unrecorded || 0)],
+    ["superseded", "Superseded", c.superseded],
+    ["details", "Details", ""],
+  ].map(([id, label, count]) =>
     `<button class="tab ${projectTab === id ? "on" : ""}" onclick="setProjectTab('${id}')">${esc(label)}${
       count !== "" && count != null ? ` <span class="count">${esc(String(count))}</span>` : ""}</button>`
   ).join("");
-  return `
-    <div class="tabbar">
-      <h2>This A2A Lab Project</h2>
-      <div class="tabs">${tabs}</div>
-    </div>`;
+  return `<div class="tabbar"><h2>This A2A Lab Project</h2><div class="tabs">${tabs}</div></div>`;
 }
 
-// One workstream card. Shared by the Delivery overview and the closed/open
-// tabs so "what a workstream looks like" is defined once. The shape drives what
-// "done" means: stories → x/y items with the item list, narrative → the plan's
-// status line, not-started → so labelled.
-function projectWsCard(w) {
-  const badge = w.shape === "stories"
-    ? `<span class="count">${w.items_done}/${w.items_total} items</span>`
-    : w.shape === "narrative"
-      ? `<span class="count">narrative</span>`
-      : `<span class="count">not started</span>`;
-  const adrs = (w.adrs || []).length
-    ? `<span class="hint"> · ${w.adrs.map(a => esc(a)).join(" ")}</span>` : "";
-  const items = w.items && w.items.length
-    ? `<div style="padding:6px 12px 2px">${w.items.map(it =>
-        `<div class="hint" style="margin-bottom:3px">${it.done ? "✓" : "○"}
-           <b>${esc(w.ws)}-${it.n}</b> ${esc(it.summary)}</div>`).join("")}</div>`
-    : `<div style="padding:6px 12px 2px" class="hint">${w.shape === "narrative"
-        ? "Recorded as narrative in the plan — one epic, no stories. Turning prose into "
-          + "stories would invent a granularity the work never had (D58)."
-        : "No work items in the plan yet."}${w.status ? ` <i>${esc(w.status)}</i>` : ""}</div>`;
-  return `
-    <div class="hop" style="margin-bottom:8px">
-      <div class="hop-head">
-        <b>${esc(w.ws)}: ${esc(w.title)}</b> ${w.done ? "✓" : ""}
-        ${badge}
-      </div>
-      ${items}${adrs ? `<div style="padding:2px 12px 8px">${adrs}</div>` : ""}
-    </div>`;
+function projectDate(value) {
+  if (!value) return `<span class="hint">Not recorded</span>`;
+  return esc(value);
+}
+
+function projectWorkstreamsHtml(state) {
+  const all = projectData.workstreams || [];
+  const visible = state === "open"
+    ? all.filter(w => !["complete", "delivered"].includes(w.state))
+    : state ? all.filter(w => w.state === state) : all;
+  const labels = {complete: "Complete", delivered: "Delivered", "in-progress": "In progress",
+    blocked: "Blocked", superseded: "Superseded", unrecorded: "Unrecorded"};
+  const styles = {complete: "wn-done", delivered: "ws-delivered", "in-progress": "ws-in-progress",
+    blocked: "ws-blocked", superseded: "ws-superseded", unrecorded: "wn-exploring"};
+  const rows = visible.map(w => `
+    <tr>
+      <td><b>${esc(w.ws)}</b></td>
+      <td>${esc(w.title)}</td>
+      <td><span class="ins-status ${styles[w.state] || "wn-exploring"}">${
+        esc(labels[w.state] || w.state)}</span></td>
+      <td>${projectDate(w.completed)}</td>
+      <td>${projectDate(w.updated)}</td>
+    </tr>`).join("");
+  return `<div class="tbl-card"><div class="tbl-scroll"><table class="obs-table">
+    <thead><tr><th>WS</th><th>Workstream</th><th>Status</th><th>Completed</th><th>Status updated</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="5">No workstreams in this status.</td></tr>`}</tbody>
+  </table></div></div>`;
 }
 
 function projectHtml() {
   if (!projectData) return `<div class="empty">Loading…</div>`;
-  if (projectData.error) {
-    return projectTabbar() + `<div class="hint" style="margin-top:12px">Could not load the
-      plan parser: ${esc(projectData.error)}. This page reads plan/07-workstreams.md through
-      scripts/jira_sync.py — the same code the board is generated from.</div>`;
-  }
+  if (projectData.error) return projectTabbar() + `<div class="hint">${esc(projectData.error)}</div>`;
   if (projectTab === "details") return projectTabbar() + projectDetailsHtml();
-  if (projectTab === "closed") return projectTabbar() + projectWorkstreamsHtml(true);
-  if (projectTab === "open") return projectTabbar() + projectWorkstreamsHtml(false);
-  if (projectTab === "stories") return projectTabbar() + projectStoriesHtml();
-
   const c = projectData.counts;
-  const j = projectData.jira || {};
-  // The headline counts. Epics and stories are the board's own units; the two
-  // "epics that never close" numbers are stated rather than folded in, because
-  // a narrative-only or not-started workstream is not a bug in the count.
-  const tiles = `
-    <div class="obs-cards">
-      <div class="obs-card"><div class="k">workstreams <span class="hint">epics</span></div>
-        <div class="v">${c.epics_done}<span class="hint"> / ${c.epics}</span></div></div>
-      <div class="obs-card"><div class="k">work items <span class="hint">stories</span></div>
-        <div class="v">${c.stories_done}<span class="hint"> / ${c.stories}</span></div></div>
-      <div class="obs-card"><div class="k">narrative epics <span class="hint">no stories</span></div>
-        <div class="v">${c.narrative_epics}</div></div>
-      <div class="obs-card"><div class="k">not started</div>
-        <div class="v">${c.not_started_epics}</div></div>
-    </div>`;
-
-  // Launch-out to the board. A link, never a read: nothing on this page comes
-  // from Jira (D60). Absent JIRA_SITE_URL, say the board is generated but not
-  // linked from here rather than showing a dead button.
-  const jira = j.url
-    ? `<a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener">Open the ${esc(j.project_key)} board in Jira ↗</a>`
-    : `<span class="hint">The board is generated by <code>scripts/jira_sync.py</code>; set
-       <code>JIRA_SITE_URL</code> to link it from here.</span>`;
-
-  const rows = (projectData.workstreams || []).map(projectWsCard).join("");
-
-  return `
-    ${projectTabbar()}
-    <p class="hint">How this lab is built and delivered. The board is generated one way from the
-    plan; these counts are the same arithmetic over the same file, so the page and the board
-    cannot disagree (D58, D60).</p>
-    ${tiles}
-    <div style="margin:14px 0 18px">${jira}</div>
-    <div class="cred-brief">${mdToHtml(projectData.process || "")}</div>
-    <h3 style="margin-top:20px">Workstreams</h3>
-    <p class="hint">Every workstream is an epic. Work items become stories; a narrative-only
-    workstream is an epic with no stories and stays open even when it shipped — the same
-    safe-direction rule the board applies. The <b>Workstreams closed</b> and
-    <b>Workstreams open</b> tabs split this list; <b>Stories</b> flattens it to the work items.</p>
-    ${rows}`;
-}
-
-// Closed / open workstreams. "Closed" is w.done (an epic with stories, all
-// done); everything else is open — including narrative-only and not-started
-// workstreams, which stay open by design (D58). Stated on each tab so the split
-// is honest rather than a mystery filter.
-function projectWorkstreamsHtml(closed) {
-  const all = projectData.workstreams || [];
-  const list = all.filter(w => !!w.done === closed);
-  const c = projectData.counts || {};
-  const intro = closed
-    ? `<p class="hint">Workstreams that are <b>done</b>: an epic with stories where every story is
-       complete. ${c.epics_done} of ${c.epics} workstreams.</p>`
-    : `<p class="hint">Workstreams still <b>open</b> — ${(c.epics || 0) - (c.epics_done || 0)} of
-       ${c.epics}. This includes ${c.narrative_epics} narrative-only workstream${c.narrative_epics === 1 ? "" : "s"}
-       (an epic with no stories, which stays open even when the work shipped) and
-       ${c.not_started_epics} not yet started — the same safe-direction rule the board applies (D58).</p>`;
-  const body = list.length
-    ? list.map(projectWsCard).join("")
-    : `<div class="hint">None.</div>`;
-  return `${intro}${body}`;
-}
-
-// Stories — the work items flattened out of the workstreams. This is the plan's
-// own story data, the SAME rows jira_sync.py writes to the board; it is NOT read
-// back from Jira (D58/D60), so a story edited only in Jira does not show here.
-// The launch-out opens the live board for anyone who wants Jira's view of them.
-function projectStoriesHtml() {
-  const c = projectData.counts || {};
-  const j = projectData.jira || {};
-  const withStories = (projectData.workstreams || []).filter(w => w.items && w.items.length);
-  const groups = withStories.map(w => {
-    const rows = w.items.map(it => `
-      <tr class="${it.done ? "" : "row-open"}">
-        <td style="white-space:nowrap"><b>${esc(w.ws)}-${it.n}</b></td>
-        <td>${it.done ? "✓ done" : "○ open"}</td>
-        <td>${esc(it.summary)}</td>
-      </tr>`).join("");
-    return `
-      <div style="margin-bottom:16px">
-        <div class="hop-head" style="margin-bottom:6px">
-          <b>${esc(w.ws)}: ${esc(w.title)}</b>
-          <span class="count">${w.items_done}/${w.items_total}</span>
-        </div>
-        <div class="tbl-card"><div class="tbl-scroll">
-          <table class="obs-table"><tbody>${rows}</tbody></table>
-        </div></div>
-      </div>`;
-  }).join("");
-
-  const jira = j.url
-    ? `<a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener">See these on the ${esc(j.project_key)} board in Jira ↗</a>`
-    : `<span class="hint">Set <code>JIRA_SITE_URL</code> to link the board from here.</span>`;
-
-  return `
-    <div class="obs-cards" style="margin-bottom:14px">
-      <div class="obs-card"><div class="k">stories done</div>
-        <div class="v">${c.stories_done}<span class="hint"> / ${c.stories}</span></div></div>
-      <div class="obs-card"><div class="k">workstreams with stories</div>
-        <div class="v">${withStories.length}</div></div>
+  const state = ["complete", "delivered", "open", "superseded"].includes(projectTab)
+    ? projectTab : "";
+  const done = projectData.done_plans || [];
+  const doneBlock = (projectTab === "run" || projectTab === "complete") && done.length ? `
+    <div class="wn-done-divider" role="separator">
+      <span class="wn-done-title"><span class="wn-dot done"></span>What's Done</span>
+      <span class="wn-done-note">Finished roadmap plans, alongside the workstreams that delivered them.</span>
     </div>
-    <p class="hint">Every numbered work item in <code>plan/07-workstreams.md</code>, grouped by
-    workstream. These are the exact rows <code>scripts/jira_sync.py</code> writes to the board —
-    the plan is the source, not Jira. Nothing here is read back from the board, so a story edited
-    only in Jira is one this page never sees (D58, D60).</p>
-    <div style="margin:12px 0 18px">${jira}</div>
-    ${groups || `<div class="hint">No work items recorded in the plan yet.</div>`}`;
+    <div class="flow wn-done"><div class="ins-grid">${done.map(wnPlanCardHtml).join("")}</div></div>` : "";
+  return `${projectTabbar()}
+    <p class="hint">The lab's high-level delivery record. <b>Delivered</b> means a usable result
+    shipped with an explicit follow-up or exit check still open; <b>Complete</b> means the scoped
+    workstream is closed. <b>Superseded</b> means its remaining scope moved to a successor.
+    Status dates are maintained in
+    <code>config/workstream_status.yaml</code>; scope and evidence remain in
+    <code>plan/07-workstreams.md</code>. A missing completion date means the plan does not establish one.</p>
+    <div class="obs-cards">
+      <div class="obs-card"><div class="k">workstreams</div><div class="v">${c.total}</div></div>
+      <div class="obs-card"><div class="k">complete</div><div class="v">${c.complete}</div></div>
+      <div class="obs-card"><div class="k">delivered</div><div class="v">${c.delivered}</div></div>
+      <div class="obs-card"><div class="k">in progress / blocked</div>
+        <div class="v">${c.in_progress} <span class="hint">/ ${c.blocked}</span></div></div>
+    </div>
+    ${projectWorkstreamsHtml(state)}${doneBlock}`;
 }
 
 function projectDetailsHtml() {
-  const j = (projectData && projectData.jira) || {};
-  const docs = ((projectData && projectData.docs) || []).map(d =>
-    `<li><code>${esc(d.path)}</code> — ${esc(d.label)}</li>`).join("");
-  return `
-    <div class="detail">
-    <div class="hint" style="margin:10px 0 16px">What produces this page, how it reads its
-    inputs, and what bounds it — the Details half of the one-canvas template (D57). The
-    workstream is WS15/WS17 in plan/07-workstreams.md; the delivery record is plan/11-delivery.md.</div>
-
-    <h3>What produces it</h3>
-    <p class="hint">The console endpoint <code>/api/project</code> imports
-    <code>scripts/jira_sync.parse_plan</code> — the very function that generates the Jira board —
-    and counts the workstreams and their items the same way. There is no second parser and no
-    second definition of "done": the page and the board are one arithmetic over
-    <code>plan/07-workstreams.md</code> (D60).</p>
-
-    <h3>How it reads its inputs, and as what identity</h3>
-    <div class="tbl-card"><div class="tbl-scroll">
-    <table class="obs-table">
-      <thead><tr><th>input</th><th>how</th></tr></thead>
-      <tbody>
-        <tr><td><b>the plan</b></td>
-            <td><code>plan/07-workstreams.md</code>, read from the repo checkout the console
-                runs in — no credential, no network</td></tr>
-        <tr><td><b>the board</b></td>
-            <td>NOT read. The Jira link is a launch-out; nothing on this page comes back from
-                Jira. A status edited only in Jira is one the plan and this page never see (D58, D60)</td></tr>
-      </tbody></table></div></div>
-
-    <h3>How the counts are defined</h3>
-    <ul class="hint">
-      <li><b>Epic = workstream.</b> Every WS in the plan is one epic.</li>
-      <li><b>Story = work item.</b> The numbered items inside a workstream. A workstream the plan
-        records only as narrative has an epic and no stories.</li>
-      <li><b>An epic closes only when it has stories and all of them are done.</b> A narrative-only
-        workstream stays OPEN even when the work shipped — closing it would require inventing a
-        story granularity the plan never recorded (D58). This is why "narrative epics" and
-        "not started" are shown as their own numbers rather than folded into "done".</li>
-    </ul>
-
-    <h3>Where the output lives</h3>
-    <p class="hint">Nowhere persistent. This page is computed per request from the plan file;
-    it writes nothing. The board it mirrors is written to Jira by
-    <code>uv run python scripts/jira_sync.py --apply</code> (dry-run without <code>--apply</code>),
-    one way, repo → Jira.</p>
-
-    <h3>What bounds it</h3>
-    <ul class="hint">
-      <li><b>One way only.</b> Nothing reads the board back, by design (D58, D60). If someone moves
-        a card in Jira, this page will not know and neither will the plan.</li>
-      <li><b>Only what the plan records.</b> Work done but not written into
-        <code>plan/07-workstreams.md</code> does not count here — the plan is the source of truth,
-        not the commit log.</li>
-      <li><b>Launch-out needs configuration.</b> The board link is empty unless
-        <code>JIRA_SITE_URL</code> is set${j.site ? "" : " (it is not, here)"}.</li>
-    </ul>
-
-    <h3>Reading further</h3>
-    <ul class="hint">${docs}</ul>
-    </div>`;
+  return `<div class="detail">
+    <h3>What produces this page</h3>
+    <p class="hint"><code>/api/project</code> reads workstream names from
+    <code>plan/07-workstreams.md</code>, dated high-level status from
+    <code>config/workstream_status.yaml</code>, and completed roadmap plans from
+    <code>config/whats_next.yaml</code>. It does not call Jira, import its sync script,
+    or display individual work items.</p>
+    <h3>Keeping it current</h3>
+    <p class="hint">When a workstream changes status, update its status and
+    <code>updated</code> date in the status file. Record a <code>completed</code> date only when
+    the plan establishes it. Add the detailed delivery evidence to the workstream's plan section.
+    Finished roadmap plans use <code>horizon: done</code> and appear here under What's Done.
+    Delivered means the usable result shipped but a named follow-up remains; blocked means an
+    external entitlement, decision or dependency is holding the workstream.
+    Superseded work has no completion date; its successor records delivery.</p>
+    <h3>Where it lives</h3>
+    <p class="hint">This view is computed from repository files. It needs no Jira subscription,
+    token, or live board. The console image includes <code>plan/</code> and <code>config/</code>;
+    deploy a full image rebuild to publish updates.</p>
+  </div>`;
 }
 
 // ---- A2A Lab Monitoring (WS18, D62) ----------------------------------------
@@ -10270,11 +10109,7 @@ window.openInsights = cat => {
 // trail from "idea" to "workstream". The section is deliberately LAST in the
 // nav: it is where the lab goes, not what it has already delivered.
 // ---------------------------------------------------------------------------
-// "done" is deliberately absent here: finished plans are NOT one more horizon
-// bucket in the roadmap flow — they render below a "What's Done" divider at the
-// BOTTOM of the section (whatsNextHtml). Keeping it out of the ORDER is what
-// splits the two, so wnPlansByHorizon() covers the still-open work and the done
-// set is pulled separately.
+// Finished plans render in This A2A Lab Project. What's Next shows open plans.
 const WN_HORIZON_ORDER = ["in-flight", "planned", "exploring"];
 const WN_HORIZON_LABEL = {
   "in-flight": "in flight", planned: "planned", exploring: "exploring", done: "done",
@@ -10291,9 +10126,7 @@ window.whatsNextNav = ev => {
 
 window.setWhatsNextSub = s => { whatsNextSub = s; renderMain(true); };
 
-// The still-OPEN roadmap, grouped by horizon in ORDER. "done" is excluded here
-// on purpose — it is rendered separately, under its own divider at the bottom —
-// so a finished plan never appears as an extra bucket in the open flow.
+// The still-open roadmap, grouped by horizon in order.
 function wnPlansByHorizon() {
   const groups = {};
   for (const p of whatsNextData.plans || []) {
@@ -10307,7 +10140,7 @@ function wnPlansByHorizon() {
 }
 
 // The finished plans, kept in the file on purpose (config/whats_next.yaml
-// horizon: done) and shown under the "What's Done" divider.
+// horizon: done) and shown in the Project page's What's Done section.
 function wnDonePlans() {
   return (whatsNextData.plans || []).filter(p => (p.horizon || "") === "done");
 }
@@ -10326,17 +10159,15 @@ function wnLandingPlans() {
 function renderWhatsNextSide() {
   const el = document.getElementById("whatsNextSide");
   if (!el) return;
-  // Open horizons in order, then the "What's Done" group last — mirroring the
-  // section body, so the side nav reads idea → shipped too.
-  const done = wnDonePlans();
-  const groups = [...wnPlansByHorizon(), ...(done.length ? [["done", done]] : [])];
+  // Finished plans live in This A2A Lab Project; this nav shows future work.
+  const groups = wnPlansByHorizon();
   el.innerHTML = groups.map(([h, items]) => `
     <div class="ins-cat" onclick="whatsNextNav()" title="Open What's Next">
       <span class="cname"><span class="wn-dot ${esc(h)}"></span>${esc(WN_HORIZON_LABEL[h] || h)}</span>
       <span class="cnum">${items.length}</span>
     </div>`).join("") || `<div class="empty" style="padding:12px">No plans yet — config/whats_next.yaml.</div>`;
   const count = document.getElementById("whatsNextCount");
-  const total = (whatsNextData.plans || []).length;
+  const total = groups.reduce((n, [, items]) => n + items.length, 0);
   if (count) count.textContent = total ? String(total) : "";
 }
 
@@ -10383,26 +10214,13 @@ function whatsNextHtml() {
   ${whatsNextSubTabs()}`;
   if (whatsNextSub === "details") return bar + whatsNextDetailsHtml();
   const groups = wnPlansByHorizon();
-  const done = wnDonePlans();
   const open = groups.length ? groups.map(([h, items]) => `
   <div class="flow" id="wnhz-${esc(h)}">
     <h3><span class="wn-dot ${esc(h)}"></span>${esc(WN_HORIZON_LABEL[h] || h)}
       <span style="text-transform:none;letter-spacing:0"> · ${items.length} plan${items.length === 1 ? "" : "s"}</span></h3>
     <div class="ins-grid">${items.map(wnPlanCardHtml).join("")}</div>
-  </div>`).join("") : (done.length ? "" : `<div class="empty">No plans recorded yet — add them to config/whats_next.yaml.</div>`);
-  // "What's Done" — finished plans, kept on purpose, below a clear divider at
-  // the bottom so the section reads idea → shipped. The plans stay in
-  // config/whats_next.yaml (horizon: done); they are retired into the record,
-  // not deleted.
-  const doneBlock = done.length ? `
-  <div class="wn-done-divider" role="separator">
-    <span class="wn-done-title"><span class="wn-dot done"></span>What's Done</span>
-    <span class="wn-done-note">Shipped and folded into the lab — kept here as the record of how the roadmap paid off.</span>
-  </div>
-  <div class="flow wn-done" id="wnhz-done">
-    <div class="ins-grid">${done.map(wnPlanCardHtml).join("")}</div>
-  </div>` : "";
-  return bar + open + doneBlock;
+  </div>`).join("") : `<div class="empty">No open plans recorded yet — add them to config/whats_next.yaml.</div>`;
+  return bar + open;
 }
 
 function whatsNextDetailsHtml() {
@@ -10413,9 +10231,7 @@ function whatsNextDetailsHtml() {
 
   <h3>What this section is</h3>
   <p class="hint">The lab's roadmap HORIZON — the answer to "what else are you going to do here?".
-  It sits apart from DevOps on purpose: DevOps (This A2A Lab Project, WS17/D60) is how the lab is
-  built and delivered — the committed workstreams and the board generated from them. This is where it
-  GOES next, at a higher altitude than any single workstream, and less detailed by design.</p>
+  This page tracks open plans. This A2A Lab Project records workstream status and finished plans.</p>
 
   <h3>How a plan graduates</h3>
   <p class="hint">A plan starts as <b>exploring</b> (an idea being pressure-tested, no workstream yet),
@@ -10425,13 +10241,10 @@ function whatsNextDetailsHtml() {
   already workstreams: the MuleSoft Agent Fabric comparison (WS10) and the Data 360 Zero Copy →
   Tableau Next build (WS19, in flight, D69/D70).</p>
 
-  <h3>What's Done — finished plans, kept on purpose</h3>
-  <p class="hint">A plan that ships does NOT leave this section. It moves to the <b>done</b> horizon and
-  renders below the "What's Done" divider at the bottom of the page, so the roadmap reads as a story
-  from idea to shipped rather than losing the finished ones. The plan stays in
-  <code>config/whats_next.yaml</code> — it is retired into the record, not deleted. The first plan
-  promoted this way is the Claude Science overlays (WS20): the insights evidence ladder, the
-  actor-critic insights reviewer, and session-forking as a named method.</p>
+  <h3>Where finished plans go</h3>
+  <p class="hint">A plan with <code>horizon: done</code> remains in
+  <code>config/whats_next.yaml</code> and appears under What's Done in This A2A Lab Project,
+  beside the dated workstream status. The first such plan is the Claude Science overlays (WS20).</p>
 
   <h3>Promotion to the landing page</h3>
   <p class="hint">A finished plan can also surface on the public landing page as something the lab

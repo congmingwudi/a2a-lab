@@ -1,6 +1,6 @@
-# Project tooling inventory — plugins, skills, and MCP servers
+# Project tooling inventory — plugins, skills, hooks, and MCP servers
 
-Last verified: 2026-11-12
+Last verified: 2026-12-02
 
 This is the durable inventory for external coding-agent tooling used to build and operate the
 A2A Interop Lab. It records ownership and reproducibility boundaries; it is not an inventory of
@@ -79,6 +79,46 @@ snapshot from `forcedotcom/sf-skills`, replace the canonical Codex directories, 
 Claude links. Restart both Codex and Claude Code after installation or updates; filesystem
 verification does not prove that an already-running session has refreshed its skill catalog.
 
+## Coding-agent hooks
+
+Hooks installed at **user scope**, so they apply to every project on this machine, not just this
+repo. Nothing for them is checked in here. One copy of each script is shared by both agents, the
+same one-copy pattern the user-level skills above follow. Upstream's `install.sh` was not used,
+because it also appends a rule to the global `~/.claude/CLAUDE.md`. Only the two hooks were
+installed.
+
+### `likely`: anti-hedging feedback loop (installed 2026-12-02)
+
+| Item | Value |
+|---|---|
+| Source | <https://github.com/terpjwu1/likely> (MIT), copied at commit `af4abf1` (2026-08-02), plus one local patch (see below) |
+| Scripts | `~/.claude/hooks/likely/hedge-detector.js` (Stop) and `hedge-enforcer.js` (UserPromptSubmit), plain Node, no dependencies |
+| Claude Code | `~/.claude/settings.json`: a `Stop` entry (async) and a `UserPromptSubmit` entry, appended next to the existing hooks |
+| Codex | `~/.codex/hooks.json`: the same two events and the same scripts, each run with `--signal-dir ~/.codex/hooks/signals`. Needs the `hooks` feature (stable, on in Codex 0.172). Codex asks you to trust a new or changed hook once. |
+| State | one signal file per session, `hedge-<session_id>.json`, with a 5-minute TTL, deleted once the next prompt reads it. Each agent has its own folder: Claude Code uses `~/.claude/hooks/signals/` (upstream's default) and Codex uses `~/.codex/hooks/signals/`. To inspect, run `!ls` on that folder in either agent. |
+| Backups | `~/.claude/settings.json.bak-likely-20261202-135851` and `~/.codex/hooks.json.bak-likely-20261202-135851` (the configs before the install) |
+
+How it works: the Stop hook regex-scans `last_assistant_message` for hedging words
+(`likely`, `probably`, `might be`, …). If it finds any, the next UserPromptSubmit injects
+`additionalContext` telling the agent to verify the hedged claims with tools before it answers. The
+correction lands on the **next** turn. Upstream reports a false-positive rate of about 33%:
+hedges that were justified, and words inside quoted text or names. Treat a fire as a nudge to
+verify, not as a verdict.
+
+**Local patch:** in both scripts, upstream's hardcoded `SIGNAL_DIR` line now reads an optional
+`--signal-dir <path>` argument and falls back to upstream's `~/.claude/hooks/signals`. The folder
+is passed as an argument, not an environment variable, so the command works whether or not the
+hook runs through a shell.
+
+**Updating:** clone upstream into a scratch directory, diff the two `.js` files against
+`~/.claude/hooks/likely/`, copy them over, re-apply the `--signal-dir` patch, and bump the commit
+above. Then `chezmoi re-add` both scripts. In Codex, a changed script
+hash asks for trust again.
+**Disabling:** delete the `hedge-detector` and `hedge-enforcer` entries from
+`~/.claude/settings.json` and `~/.codex/hooks.json`. To switch them off in one project only, set
+`"disableAllHooks": true` in that project's `.claude/settings.local.json`. Note that this also
+switches off every other hook in that project.
+
 ## MCP servers
 
 The checked-in `.mcp.json` is the source of truth for project MCP configuration. It currently
@@ -105,3 +145,5 @@ for a repeatable project workflow.
    longer ships is a candidate for `~/.codex/skills-archived/`.
 4. Confirm `.mcp.json` matches the MCP rows above.
 5. When skill sources move or are renamed, update both the public links and local paths here.
+6. Confirm `~/.claude/settings.json` and `~/.codex/hooks.json` still carry the hook entries above,
+   and that `~/.claude/hooks/likely/` still matches the recorded upstream commit.

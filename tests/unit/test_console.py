@@ -94,6 +94,32 @@ def test_index_served(tmp_path, monkeypatch):
     assert "A2A Interop Lab" in r.text
 
 
+def test_project_is_high_level_and_dated(tmp_path, monkeypatch):
+    data = TestClient(make_app(tmp_path / "traces", monkeypatch)).get("/api/project").json()
+    assert data["counts"]["total"] == len(data["workstreams"])
+    assert data["counts"]["complete"] > 0
+    assert all("items" not in workstream for workstream in data["workstreams"])
+    ws35 = next(w for w in data["workstreams"] if w["ws"] == "WS35")
+    assert ws35["state"] == "complete"
+    assert ws35["completed"] == "2026-12-01"
+    by_ws = {w["ws"]: w for w in data["workstreams"]}
+    assert by_ws["WS23"]["state"] == "complete"
+    assert by_ws["WS3"]["completed"] == "2026-07-23"
+    assert by_ws["WS34"]["completed"] == "2026-11-15"
+    assert by_ws["WS7"]["state"] == "superseded"
+    assert by_ws["WS7"]["completed"] == ""
+    assert by_ws["WS28"]["state"] == "delivered"
+    assert by_ws["WS24"]["state"] == "blocked"
+    assert by_ws["WS25"]["state"] == "in-progress"
+    assert by_ws["WS37"]["completed"] == "2026-12-02"
+    statuses = ("complete", "delivered", "in_progress", "blocked", "superseded", "unrecorded")
+    assert sum(data["counts"][k] for k in statuses) == data["counts"]["total"]
+    assert all(w["completed"] for w in data["workstreams"] if w["state"] == "complete")
+    assert data["done_plans"]
+    assert all(p["horizon"] == "done" for p in data["done_plans"])
+    assert "jira" not in data
+
+
 def test_shell_asks_browsers_to_revalidate(tmp_path, monkeypatch):
     # The SPA shell changes on every deploy and the whole app lives inside it,
     # so a heuristically-cached shell hides just-shipped sections. Both entry

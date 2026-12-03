@@ -1,12 +1,11 @@
 export const meta = {
   name: 'workstream-honesty',
-  description: 'Audit every work-item state in plan/07-workstreams.md against build evidence, then reconcile the Jira board (read-only) against what the plan now claims',
-  whenToUse: 'After a build push or before a demo: catch workstream items whose recorded state has drifted from the code/deploy/git reality, and list the Jira orphans a re-sync would leave — without editing the plan or touching the board',
+  description: 'Audit work-item state in plan/07-workstreams.md against build and measured evidence',
+  whenToUse: 'After a build push or before a demo: catch workstream items whose recorded state has drifted from code, deploy, git and results',
   phases: [
     { title: 'Discover', detail: "run jira_sync's own parser to get the states the plan claims today" },
     { title: 'Audit', detail: 'one agent per workstream, each item state vs code / deploy / git / results' },
     { title: 'Verify', detail: 'adversarial refutation of each claimed drift — keep the claim if uncertain' },
-    { title: 'Reconcile', detail: 'expected board (parser) vs live board — enumerate stale/missing, delete nothing' },
     { title: 'Log', detail: 'persist the run to traces/workflows/ (gitignored)' },
   ],
 }
@@ -15,14 +14,13 @@ export const meta = {
 
 // Discover returns only a small INDEX of workstreams — {ws, title, item_count}
 // — NOT their items. The prior version echoed the entire parse_plan() output
-// (24 workstreams × ~200 items) back through a structured schema and the
+// (many workstreams and items) back through a structured schema and the
 // Discover agent reliably stalled producing that giant object. The states the
 // audit compares against are still the parser's OWN computed claims (never a
 // re-reading of the prose): each per-workstream Audit agent re-runs
 // parse_plan() and reads its own slice, so no single agent ever round-trips all
-// 200 items. The parser is deterministic and fast (~2s), so 24 fresh parses is
-// cheaper than one 200-item echo — and each agent gets the authoritative
-// {state, done} for its workstream straight from jira_sync.
+// items. The parser is deterministic and fast, so small per-workstream parses
+// are cheaper than one large echo. It reads only the repository plan.
 const WS_INDEX = {
   type: 'object',
   required: ['workstreams'],
@@ -88,40 +86,9 @@ const VERDICT = {
   },
 }
 
-const RECONCILE = {
-  type: 'object',
-  properties: {
-    skipped: { type: 'string', description: 'set iff JIRA_* creds are absent' },
-    expected: { type: 'integer', description: 'issues the plan would produce (epics + stories)' },
-    board: { type: 'integer', description: 'issues currently on the board' },
-    stale: {
-      type: 'array',
-      description: 'board issues whose summary is NOT in the expected set — orphans to review',
-      items: {
-        type: 'object',
-        required: ['key', 'summary'],
-        properties: { key: { type: 'string' }, summary: { type: 'string' } },
-      },
-    },
-    missing: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'expected summaries not on the board — must be 0 before any prune',
-    },
-    duplicate_summaries: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { summary: { type: 'string' }, keys: { type: 'array', items: { type: 'string' } } },
-      },
-    },
-  },
-}
-
 // ── Discover ─────────────────────────────────────────────────────────────
-// Deterministic: the agent just RUNS the parser the board is generated from, so
-// "what the plan claims" is exactly what a --apply would push — not a re-parse
-// that could disagree with jira_sync.
+// Deterministic: the agent runs the existing plan item parser to inventory the
+// recorded item states. D127 removed every live-board step from this workflow.
 phase('Discover')
 const found = await agent(
   'In this repo run, verbatim:\n' +
@@ -222,80 +189,21 @@ const epic_status_issues = flat
   .filter(f => f.upheld && !f.epic_status_ok)
   .map(f => ({ ws: f.ws, fix: f.epic_note }))
 
-// ── Reconcile (read-only) ────────────────────────────────────────────────
-// The second half of the delivery-honesty story (plan/11): after the plan is
-// made honest and re-synced, a reworded heading/item ORPHANS its old Jira issue
-// (jira_sync matches by exact summary and never deletes). This stage computes
-// the expected board from the parser and diffs it against the LIVE board to
-// enumerate the orphans — read-only. It deletes nothing: pruning is an operator
-// step over a reviewed, enumerated key list (plan/11), and the auto-mode
-// classifier rightly refuses an open-ended delete sweep.
-phase('Reconcile')
-const reconcile = await agent(
-  'In this repo run this exact python and return its JSON output as your structured result ' +
-    '(it is READ-ONLY — GET/search against Jira, no writes):\n' +
-    '  uv run python - <<\'PY\'\n' +
-    '  import sys, os, json\n' +
-    "  sys.path.insert(0, 'scripts')\n" +
-    // load_dotenv() with no arg walks the call stack to find .env and asserts
-    // out when python reads from stdin (a heredoc) — pass the path explicitly.
-    "  from dotenv import load_dotenv; load_dotenv(os.path.join(os.getcwd(), '.env'))\n" +
-    "  need = ('JIRA_SITE_URL', 'JIRA_EMAIL', 'JIRA_API_TOKEN')\n" +
-    '  if not all(os.environ.get(v) for v in need):\n' +
-    "      print(json.dumps({'skipped': 'JIRA_* not set in .env — reconcile needs board access'})); sys.exit()\n" +
-    '  import jira_sync\n' +
-    '  plan = jira_sync.parse_plan()\n' +
-    '  expected = {}\n' +
-    // Normalize expected keys with .strip() to match the board side below AND
-    // jira_sync's own upsert()/index (which key by summary.strip()). Jira trims
-    // trailing whitespace on save, so an issue created from a [:255] cut that
-    // landed on a space comes back trimmed — comparing a stripped board summary
-    // against an UNstripped expected key falsely reports it stale/missing. That
-    // trailing-space asymmetry twice flagged the live WS11.3/WS22.6 stories.
-    '  for w in plan:\n' +
-    "      expected[f\"{w['ws']} — {w['title']}\".strip()] = 'epic'\n" +
-    "      for it in w['items']:\n" +
-    "          expected[f\"{w['ws']}.{it['n']} — {it['summary']}\"[:255].strip()] = 'story'\n" +
-    '  index, dupes, token = {}, {}, None\n' +
-    '  while True:\n' +
-    "      body = {'jql': f'project = {jira_sync.PROJECT} ORDER BY key', 'maxResults': 100, 'fields': ['summary']}\n" +
-    "      if token: body['nextPageToken'] = token\n" +
-    "      res = jira_sync._api('POST', '/rest/api/3/search/jql', body)\n" +
-    "      for issue in res.get('issues') or []:\n" +
-    "          s, k = issue['fields']['summary'].strip(), issue['key']\n" +
-    '          if s in index: dupes.setdefault(s, [index[s]]).append(k)\n' +
-    '          else: index[s] = k\n' +
-    "      token = res.get('nextPageToken')\n" +
-    "      if not token or res.get('isLast'): break\n" +
-    "  stale = [{'key': index[s], 'summary': s} for s in index if s not in expected]\n" +
-    '  missing = [s for s in expected if s not in index]\n' +
-    "  print(json.dumps({'expected': len(expected), 'board': len(index), 'stale': stale,\n" +
-    "      'missing': missing,\n" +
-    "      'duplicate_summaries': [{'summary': s, 'keys': ks} for s, ks in dupes.items()]}))\n" +
-    '  PY\n' +
-    'Return the parsed JSON object exactly. Do not delete or modify any issue.',
-  { phase: 'Reconcile', label: 'reconcile:board', schema: RECONCILE, agentType: 'general-purpose', effort: 'low' },
-)
-
+// D127: Jira is retired from active workstream management. The parser below
+// still reads the plan's item shapes, but this workflow makes no board request.
+// High-level dated status is reconciled by architecture-sweep; this one audits
+// the detailed item claims and status prose only.
 const artifact =
   `Audited ${flat.length} workstreams · ${confirmed_drifts.length} confirmed item-state drift(s) · ` +
   `${epic_status_issues.length} stale status paragraph(s). ` +
-  (reconcile?.skipped
-    ? `Board reconcile skipped (${reconcile.skipped}).`
-    : `Board: ${reconcile?.board ?? '?'} issues vs ${reconcile?.expected ?? '?'} expected — ` +
-      `${(reconcile?.stale || []).length} stale, ${(reconcile?.missing || []).length} missing, ` +
-      `${(reconcile?.duplicate_summaries || []).length} duplicate summaries.`)
+  `Apply verified corrections in plan/07, then review the high-level status in ` +
+  `config/workstream_status.yaml (architecture-sweep).`
 log(artifact)
 
 const result = {
   audited: flat.length,
-  // The plan edits to make (each a done/not-done flip with evidence). Apply
-  // these to plan/07, then re-run jira_sync (--apply) BEFORE reading `stale` as
-  // a prune list — the stale set below reflects the board vs the plan AS IT IS
-  // NOW, so it will shift once the drifts are corrected and re-synced.
   confirmed_drifts,
   epic_status_issues,
-  reconcile, // read-only orphan report; deletion is an operator step (plan/11)
   artifact,
 }
 

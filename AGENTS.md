@@ -2,6 +2,8 @@
 
 > Read `CLAUDE.md` alongside this file: it carries the repository's definition of done (ADR entry, workstream item lines, console Details panes, deployment map, Dockerfile `COPY` and full-rebuild rules). This guide orients; that file gates. The two-agent loop both agents work under is `plan/16-joint-agent-workflow.md` (D79).
 
+Codex has matching entry skills for the four Claude-style honesty audits: `$matrix-honesty-sweep`, `$insights-audit`, `$workstream-honesty`, and `$architecture-sweep`. `$honesty-sweeps` provides their shared contract and supports a request to run multiple modes. Select only audits relevant to the changed claims unless the request asks for a full sweep.
+
 ## Project Structure & Module Organization
 
 Python 3.11+ code lives under `src/`. `interop/` owns canonical messages, protocol clients/servers, identity, and tracing; `platforms/` contains provider adapters. `bridge/`, `faces/`, `orchestration/`, and `fanout_mcp/` handle routing and delegation. `observability/` and `obs_mcp/` store and query telemetry. The FastAPI console and browser assets live in `src/console/`, including `static/index.html`.

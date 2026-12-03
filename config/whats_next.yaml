@@ -13,12 +13,9 @@
 #   exploring   an idea being pressure-tested; no workstream yet
 #   planned     accepted into the roadmap as a workstream, build not started
 #   in-flight   actively being built right now
-#   done        built and incorporated into the lab — kept here on purpose,
-#               rendered under a "What's Done" divider at the BOTTOM of the
-#               section so the roadmap reads as a story from idea to shipped
-#               rather than losing the finished ones. A done plan graduated
-#               through the horizons above; it is not deleted, it is retired
-#               into the record.
+#   done        built and incorporated into the lab — retained here as source,
+#               shown under "What's Done" in This A2A Lab Project beside the
+#               high-level workstream status.
 #
 # Each entry:
 #   title      the plan, one line
@@ -208,6 +205,28 @@ plans:
       the same pattern SKILL.md is riding.
     platforms: [anthropic, openai, gcloud, aws]
     specs: [agent-plugins, mcp]
+
+  - id: supplier-disruption-decision-services
+    title: Jev and OpenAI Decisions — which supplier-disruption specialists should act?
+    horizon: in-flight
+    pitch: >
+      The live Claude-managed Supplier Disruption experiment can ask TypeSafe's
+      Jev whether Logistics, Commercial / Legal, and Customer operations need
+      to act before it dispatches them (D82). OpenAI's Decisions API now answers
+      the same three named questions in a separate, traced gate evaluation
+      (D125). Both use the same 14 author-labelled situations and dispatch /
+      skip bands; Decisions is an evaluation candidate, not a live gate option.
+    payoff: >
+      The first side-by-side run saved 33% of specialist calls with Decisions
+      versus 12% with Jev, but Decisions wrongly skipped Customer operations
+      for supplier insolvency (p=0.03); Jev made no wrong skips. The extra
+      savings came with a coverage miss. Next, review that miss and test revised
+      questions or thresholds on new labelled situations before considering a
+      live gate.
+    platforms: [typesafe, openai]
+    specs: []
+    workstream: WS26
+    refs: [D82, D125, plan/17-jev-system-one.md, plan/03-results.md]
 
   - id: datacloud-tableau-next
     title: Zero Copy the obs store into Data Cloud → Tableau Next + Analytics Agent
