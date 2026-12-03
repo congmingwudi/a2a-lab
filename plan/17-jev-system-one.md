@@ -135,6 +135,39 @@ legs saved, gate latency, and Jev's `usage` next to the baseline's tokens. Then
 one live gated console run per situation class, with the trace id, in
 `plan/03-results.md`.
 
+## OpenAI Decisions comparison for Experiment B (D125)
+
+The OpenAI Decisions API is a second decision service for the SAME supplier
+disruption unit questions. `scripts/jev_gate_eval.py --compare decisions` sends
+each situation to `POST /v1/decisions` using `gpt-6-luna`, with three named
+`predicate` questions built from `unit_question(leg)`. One response contains a
+probability per unit. The script scores those probabilities under the same
+dispatch ≥0.9 / skip ≤0.1 / dispatch-uncertain bands as Jev and reports the
+same recall, wrong skips, legs saved, Brier score, median latency, and usage.
+`--provider decisions` runs the OpenAI candidate alone; `--compare all` adds
+the Haiku baseline. Each Decisions call is a separate `openai-decisions` trace
+hop under the evaluation trace id. A refusal, missing answer, or invalid
+probability fails that situation's request and excludes it from scoring. When
+candidates fail on different situations, every candidate is scored only on the
+situations ALL of them answered; the report warns and names each candidate's
+failures, so rows are always compared over the same set. No specialist agent runs during this
+evaluation. The console's live Unit gate remains Jev.
+
+The situations remain author-labelled, and the thresholds are the lab's Jev
+experiment policy, not an OpenAI recommended operating point. The API's
+`predicate` result is a probability, not a generated explanation or a command
+to dispatch. Code applies the thresholds. OpenAI recommends choosing thresholds
+against labelled application examples, accounting for the cost of errors.
+Source: https://developers.openai.com/api/docs/guides/decisions
+
+**First measured comparison (2026-12-01).** Both candidates answered 14/14
+situations. Decisions saved 33% of legs versus Jev's 12%, with median call
+latency 231 ms versus 170 ms. Decisions made one wrong skip under the shared
+bands: Customer operations for `supplier-insolvency` at p=0.03. Jev made none.
+The full table and trace id are in `plan/03-results.md`. This one author-labelled
+set is too small to establish calibration or pick a production threshold; the
+wrong skip keeps Decisions out of the live gate pending separate evaluation.
+
 ## Experiment C — is Jev calibrated on this lab's own wire data? (BUILT and RUN, WS26 items 7–9)
 
 **The question.** When Jev says a recorded agent response "contains a substantive
@@ -239,6 +272,9 @@ set -a; source .env; set +a      # needs TYPESAFE_API_KEY (and ANTHROPIC_API_KEY
 # B: the gate alone, over the labelled situations (cheap — no legs run)
 uv run python scripts/jev_gate_eval.py
 uv run python scripts/jev_gate_eval.py --compare haiku
+uv run python scripts/jev_gate_eval.py --compare decisions  # Jev + OpenAI, same situations
+uv run python scripts/jev_gate_eval.py --provider decisions # OpenAI alone
+uv run python scripts/jev_gate_eval.py --compare all       # Jev + OpenAI + Haiku
 
 # B: one real gated fan-out (runs the dispatched legs on their platforms)
 uv run python scripts/run_fanout.py --gate jev --task "A customer's CFO disputes the late-delivery penalty on invoice 4471."
@@ -254,3 +290,11 @@ uv run python scripts/jev_calibration.py run --limit 200 --compare haiku
 credential (`scripts/env_sync.py push`, D39). The hosted console needs it in its
 task secret before the gate radio works hosted; without it, the gate fails open
 and says so.
+
+The Decisions comparison reads `OPENAI_API_KEY` from `.env` or the environment.
+The evaluation runs locally only and needs no console task secret. The script
+checks every key the selected candidates need before making any call, so a
+missing `OPENAI_API_KEY` stops a `--compare decisions` run before any Jev call is
+spent. The Supplier Disruption Details copy that explains it is console code: it
+appears hosted only after a full console rebuild (`deploy/console/deploy_console.sh`
+without `--skip-build`).
