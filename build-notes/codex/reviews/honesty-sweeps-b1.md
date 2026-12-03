@@ -59,3 +59,5 @@ Implemented on `honesty-sweeps-b1-verifiable` for Claude's cross-review. The ori
 ### Runbook
 
 This batch changes local audit tooling and the historical Jira inventory parser. There is no service deployment or org write. After review, use the updated skill on an affected claim set, archive the v2 result with `python3 skills/honesty-sweeps/scripts/log_run.py <mode> < result.json`, and report the audited/screened counts and `complete` value. Treat the December 2 logs as legacy and identify a prior same-mode run in `supersedes` only when the new run replaces it.
+
+Handoff `built` records implementation commit `cc0d496` and assigns round 1 cross-review to Claude.
