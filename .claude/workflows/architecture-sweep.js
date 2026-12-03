@@ -9,6 +9,7 @@ export const meta = {
     { title: 'Workstreams', detail: 'audit every dated status against plan, build and deploy evidence; verify proposed changes' },
     { title: 'Status update', detail: 'apply only verified status-register corrections in one edit pass' },
     { title: 'Drawings', detail: 'redraw + rebuild + restamp every draw.io twin whose mermaid moved on (D113)' },
+    { title: '3D', detail: 'test, render and fact-check the 3D estate world and its tours (D129)' },
     { title: 'Log', detail: 'persist the run to traces/workflows/ (gitignored)' },
   ],
 }
@@ -100,6 +101,29 @@ const STAMPED = {
     stamped: { type: 'array', items: { type: 'string' } },
     refused: { type: 'array', items: { type: 'string' }, description: 'levels stamp refused, with its reason' },
     checkOutput: { type: 'string', description: 'verbatim stdout of arch_drawio.py check' },
+  },
+}
+
+const WORLD3D = {
+  type: 'object',
+  required: ['tests', 'shoot', 'drift'],
+  properties: {
+    tests: { type: 'string', description: 'pass/fail line of tests/unit/test_estate3d.py' },
+    shoot: { type: 'string', description: 'last two lines of shoot.js output, or why it could not run' },
+    drift: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['where', 'claim', 'actual', 'evidence'],
+        properties: {
+          where: { type: 'string', description: 'estate.js id, e.g. "FLOWS.fanout step 3" or "REGIONS.rg-eastus"' },
+          claim: { type: 'string' },
+          actual: { type: 'string' },
+          evidence: { type: 'string', description: 'file + section that says otherwise' },
+          fix: { type: 'string', description: 'exact replacement text, if any' },
+        },
+      },
+    },
   },
 }
 
@@ -382,7 +406,35 @@ if (redrawn.length) {
   )
 }
 
+// THE 3D WORLD (D129). estate.js is hand-written narration of the same estate
+// the levels draw, so it drifts the same way. The unit test pins its MECHANICAL
+// claims (ids resolve, nothing blocked drawn live); this agent checks the
+// judgement ones — regions vs plan/09, step captions vs plan/03 measurements,
+// status vs workstream_status — and renders every view and tour step. Like the
+// claims phases it REPORTS; it does not edit estate.js.
+phase('3D')
+const world3d = await agent(`
+Check the 3D estate world (src/console/static/estate3d/, D129). Read its README.md first.
+
+1. \`uv run pytest tests/unit/test_estate3d.py -q\` — report the summary line.
+2. \`PYTHONPATH=src uv run python -m console.estate3d /tmp/a2a-estate-3d.html\`, then run
+   shoot.js as its header says (needs playwright-core: \`npm i --prefix /tmp/est3d-pw playwright-core\`
+   if NODE_PATH has none). Report its last two lines. Read 4-5 screenshots (overview, regions, two
+   tour steps, one close card) and note overlapping or clipped labels as drift.
+3. \`node scripts/estate3d_facts.mjs\` and compare, read-only:
+   - every PLATFORMS[].rg and SITES[] region against plan/09-deployment-map.md;
+   - every FLOWS[].steps[].x that quotes a number (seconds, rows, counts) against plan/03-results.md;
+   - every room/platform status (live/onhold/planned) against config/workstream_status.yaml,
+     config/targets.yaml status and plan/07 — on hold or blocked work must not be drawn live;
+   - every step's chip (verified/unverified/waiting/limit/next) against its evidence field;
+   - a hosted component in the plan/09 L6 table with no block or room in the world.
+Report each mismatch in drift with the exact estate.js location and a replacement.
+Change no files.
+`, { schema: WORLD3D, label: 'world3d', phase: '3D', agentType: 'general-purpose' })
+log(`3d: ${(world3d && world3d.drift || []).length} drift · ${world3d ? world3d.tests : 'no result'}`)
+
 const result = {
+  world3d,
   stale: stale.map(f => ({ where: f.where, about: f.about, detail: f.detail, fix: f.fix })),
   unverifiable: unverifiable.map(f => ({ where: f.where, detail: f.detail })),
   checked: flat.length,
