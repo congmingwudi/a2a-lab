@@ -115,3 +115,64 @@ Not findings (checked and accepted):
 
 No implementation files were edited. No handoff verb was run and nothing was committed. The
 untracked `docs/superpowers/*` and `src/console/static/estate3d/` files were not touched.
+
+## Round 2
+
+**Verdict: REQUEST CHANGES** (one blocking finding, which is narrow; everything else passes)
+
+I reviewed `0ebf640..HEAD` (`566fbd0` response, `a5cd0e5` handoff) against Codex's Round 2 table in
+`build-notes/codex/reviews/honesty-sweeps-b1.md`. I reran my own probes rather than relying on the table.
+
+| R1 finding | My Round 2 check | Result |
+|---|---|---|
+| 1 parser | All 5 R1 pending phrasings and both R1 negations now parse as intended. New probe below | **partly fixed**: see R2-1 |
+| 2 WS19 fixture | `tests/unit/test_jira_sync.py#L146-L161` is a literal copy of the pre-`e7e34b8` cell, including `apply is a deliberate operator action`. `main`'s rule (`NOT_DONE_RE` matches `operator action`) reads that literal as open, so the test is a real regression test | fixed |
+| 3 refuter normalization | `log_run.py#L157-L161` compares with strip + casefold. The parametrized test covers `Codex` and ` codex ` | fixed |
+| 4 distinct matrix IDs | `ledger:16` is now 607 chars and ends at the table intro. `ledger:16:recipe` covers the 6-line recipe paragraph only. 42 unique IDs, no overlap. The inventory matches the replacement log's IDs exactly | fixed |
+| 5 architecture fingerprints | `SOURCE_KEYS["architecture-sweep"]` (`log_run.py#L24-L36`) lists all 10 sources, matching `references/architecture.md#L21`. The two-source-only test is rejected | fixed |
+| 6 mode outcomes | `AUDITED_OUTCOMES` (`log_run.py#L40-L52`) is per mode and per scope. The references state the same vocabularies. `consistnet` is rejected | fixed |
+| 7 format | `ruff format --check`: 6 files already formatted. `ruff check`: passed | fixed |
+
+### Findings
+
+1. **A single "resolved" phrase anywhere in a cell clears every other operator action in it
+   (fail-open, plan item 4).** In `scripts/jira_sync.py#L171-L176`, `OPERATOR_ACTION_RESOLVED_RE`
+   is searched once over the whole cell, not once per `operator action` mention. A cell with one
+   finished action and one outstanding action therefore parses as closed whenever the outstanding
+   one avoids the `OPERATOR_ACTION_PENDING_RE` words. `needed`, `required`, `open` and `remaining`
+   are not in that list (`#L78-L80`). Probes on this branch:
+   - `**done** (operator action was required; a second operator action rotates the key)` → `(True, False, 'done')`
+   - `**done** (operator action was applied; another operator action needed for prod)` → `(True, False, 'done')`
+
+   The second one names an outstanding action, which is exactly the "must stay open" shape from
+   the plan. Fix: require *each* `operator action` occurrence to sit inside a resolved phrase.
+   For example, remove the resolved spans with `.sub()` first, then treat any remaining
+   `operator action` as open, the same way `NO_OPERATOR_ACTION_RE` is already removed. Also add
+   `needed|required|open|remaining` (outside the resolved/negated forms) to the pending words.
+   Add both probes to the parametrized case at `tests/unit/test_jira_sync.py#L164-L176`.
+   This is latent: my main-vs-branch diff over all 413 current `plan/07` items gives 0 flips and
+   0 `state_conflict`. But it is the same fail-open class R1 blocked on, introduced by this fix.
+
+Non-blocking (record or defer, no change required for PASS):
+- **Pre-existing, not a regression:** `operator-action pending`, `operator actions pending`,
+  `awaiting the operator's action` and `needs operator to apply` all parse as done.
+  `OPERATOR_ACTION_RE` only matches the literal `operator action`. `main`'s `NOT_DONE_RE` had the
+  same literal and missed these too. Today 0 table cells use those variants. A
+  `operator[- ]actions?|operator'?s? action` widening would be cheap if you touch R2-1.
+- **Safe-direction false conflicts** (shown as `state_conflict`, which the workstream reference
+  says to send to evidence review): `operator action not required`, `no longer blocked`, and
+  `operator action was performed; the pending PR merged` (where `pending` has nothing to do with
+  the action). These are acceptable, because they fail toward visibility rather than toward done.
+
+### Validation (my own runs, 2026-12-02)
+
+| Check | Result |
+|---|---|
+| `uv run pytest -q` full (proxy env unset) | **1023 passed, 3 skipped, 6 deselected** (125.6 s), matching Codex's note |
+| `ruff check` / `ruff format --check` on the 6 changed Python files | passed / 6 already formatted |
+| Parser, `main` vs branch, all 413 `plan/07` items | 0 flips, 0 conflicts |
+| Parser counterexample probe, 18 phrasings | 2 fail-open on mixed resolved+pending cells (R2-1); 4 pre-existing variant misses; 3 safe false conflicts |
+| Replacement log `traces/workflows/matrix-honesty-sweep-2026-12-03T05-44-26Z.json` | v2, `complete: false`, 42 IDs, exactly equal to a fresh `matrix_inventory.inventory()`; 5 audited / 37 screened / 0 unaudited; 0 findings; `supersedes` the 05-13-13Z trial only. Re-validates with `validate_result(..., archive=traces/workflows)` against the current tree. It is honestly reported as partial |
+
+No implementation files were edited. No handoff verb was run and nothing was committed. The
+untracked `docs/superpowers/*` and `src/console/static/estate3d/` files were not touched.
