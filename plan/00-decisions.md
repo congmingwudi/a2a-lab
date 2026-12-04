@@ -5860,8 +5860,9 @@ they can be revisited):
 - The bridge is drawn behind the ALB, not a tunnel.
 - Zero Copy is Verified at 7.4 s / 2,999 rows. The Tableau dashboard step is marked
   Next build.
-- Heroku is drawn in the US runtime region and marked "Unverified: region not
-  confirmed". The vendor-hosted agents (Anthropic, OpenAI) sit offshore on the map
+- Heroku is drawn in the US runtime region. It was first marked "Unverified: region
+  not confirmed"; the operator confirmed `Region: us` (AWS us-east-1) on 2026-12-03
+  and the flag was dropped. The vendor-hosted agents (Anthropic, OpenAI) sit offshore on the map
   with "region not published" rather than a guessed region.
 - The native A2A pilot (WS29) and MuleSoft Agent Fabric (WS10) are drawn on hold
   (dashed, dimmed).
@@ -5876,3 +5877,64 @@ the sweep catches the narrative drift. The page ships in the console image
 (`COPY src ./src`), so changes publish with a full console rebuild.
 
 **Status.** DECIDED 2026-12-02; WS39; deployed with the console the same night.
+
+## 2026-12-03 — D130: Every call-path step declares whether the lab traces it
+
+**Context.** The console decided "platform-interior · untraced" by *inference*:
+a planned flow step with no recorded hop of exactly the same source → target
+became a dashed ghost. Every naming drift therefore read as "this runs inside
+the remote platform", silently. A sweep of all 26 experiments against the
+hosted trace store (2026-12-03) found legs the lab DOES record shown as
+untraced: hosted-mode twins (`claude-rest-hosted` vs the flow's `claude-rest`,
+same for openai-rest and langgraph-a2a), the memory read (recorded
+`memory-adapter → agentic-memory`, declared `claude-researcher →
+data-360-agentic-memory`), the Agentforce entries of the customer-memory and
+reverse Agents API experiments, and the bridge's onward leg in the Strands
+bridge route. Two were real trace errors: the bridge recorded every
+token-bearing caller as `agentforce-apex`, so Strands' bridge call and the
+console's via-bridge cells drew a Salesforce hop that never happened, and
+the console → OpenAI Agents API leg (D123) had no wire capture at all.
+
+**Decision.**
+- Every flow step in `config/scenarios.yaml` and every cell flow in
+  `src/console/app.py` carries `traced: true|false`. An untraced step carries
+  `why_untraced`, shown in the tag's tooltip. The Details step list tags from
+  the declaration, never from `protocol: internal`.
+- In the call path, a missing step declared **traced** renders as "expected
+  hop · not recorded" (red), not "untraced". A dropped leg, a sink that does
+  not persist, or name drift now shows as the bug it is.
+- Hop matching strips a `-hosted` suffix (D26 twin names) alongside the
+  existing caller aliases.
+- The bridge records the caller named in `X-A2ALab-Caller` (the console sends
+  `remote-caller`, Strands sends `strands`). A token-bearing call without it is
+  still the Apex action, which sends nothing.
+- The OpenAI Agents API client records its HTTP exchanges with httpx event
+  hooks: session create, required-action submits, item reads, and polls folded
+  into a count. It also records the lab-executed `ask_agentforce` function call.
+- `tests/unit/test_flow_trace_declarations.py` fails when a step lacks
+  `traced`, an untraced step lacks a reason, or a traced step names a
+  participant that no `Hop`/client in `src/` records.
+
+**Agent Engine hops now persist (closed the same day).** The sweep found that
+the ADK on Agent Engine recorded its outbound hops (the Agentforce consult,
+the Foundry leg, the orchestrator's three fan-out legs) to the container's
+`/tmp` only, so they were first declared `traced: false`. The fix came in
+four parts, all live on 2026-12-03:
+
+- The federated role `a2alab-adk-fanout` (D40) gained a `write-trace-store`
+  inline policy: the Data API on the one cluster, and read of the writer
+  secret only. This is the bridge task role's grant, written by
+  `deploy/adk/provision_aws_federation.py`.
+- `PgClient` builds its `rds-data` client through
+  `interop.cloud_auth.aws_session()` when a federated role is configured. The
+  container has no other AWS credential chain.
+- `deploy_adk.py` ships the four `observability` modules the sink imports.
+  It sets `A2ALAB_TRACE_SINK=jsonl,postgres` with the writer secret.
+- The names now match what is recorded. Async fan-out legs used to land as
+  `client → <leg>`, because the A2A client records submit/poll under its own
+  default name. The runner now names the client after the orchestrator. The
+  ADK→Foundry client records as `adk-researcher`.
+
+A researcher run (`agentforce-client → agentforce`, three hops) and an
+orchestrator run (all three legs, AgentCore through the federation) were
+confirmed in Aurora, and those steps are now `traced: true`.

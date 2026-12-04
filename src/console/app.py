@@ -278,6 +278,7 @@ def _lab_server_entry(t, agent_label: str) -> dict:
         "source": "remote-caller",
         "target": t.name,
         "protocol": t.protocol,
+        "traced": True,
         "detail": f"{transport} Behind it: {agent_label}.",
     }
 
@@ -288,6 +289,7 @@ def _claude_interior() -> dict:
             "source": "claude-researcher",
             "target": "claude-managed-agents",
             "protocol": "managed-agents-api",
+            "traced": True,
             "detail": (
                 "The adapter answers on Anthropic Managed Agents (the Claude "
                 "API's hosted-agents beta, model claude-haiku-4-5): session "
@@ -298,6 +300,7 @@ def _claude_interior() -> dict:
         "source": "claude-researcher",
         "target": "claude-agent-sdk",
         "protocol": "internal",
+        "traced": True,
         "detail": (
             "Self-hosted claude-agent-sdk turn in the lab process (model "
             "claude-haiku-4-5) — the calls to the Claude API are "
@@ -350,11 +353,13 @@ def cell_details(t) -> dict:
                     "source": "openai-researcher",
                     "target": "openai-platform",
                     "protocol": "internal",
+                    "traced": True,
                     "detail": (
                         "OpenAI Agents SDK turn against the Responses API (model "
-                        "gpt-5-mini) — platform-interior, and OpenAI's trace "
-                        "dashboard has no trace read API for SDK runs, so this leg "
-                        "is dark."
+                        "gpt-5-mini). The adapter records the turn as one hop "
+                        "(question in, answer and response id out); the model's "
+                        "own reasoning steps stay inside OpenAI, which has no "
+                        "trace read API for SDK runs."
                     ),
                 },
             ],
@@ -367,6 +372,7 @@ def cell_details(t) -> dict:
                 "source": "claude-researcher",
                 "target": "claude-agent-sdk",
                 "protocol": "internal",
+                "traced": True,
                 "detail": (
                     "claude-agent-sdk turn inside the container (the sdk "
                     "backend, model claude-haiku-4-5 — Managed Agents is "
@@ -379,6 +385,7 @@ def cell_details(t) -> dict:
                 "source": "openai-researcher",
                 "target": "openai-platform",
                 "protocol": "internal",
+                "traced": True,
                 "detail": "OpenAI Agents SDK turn (model gpt-5-mini) against the Responses API inside the container.",
             }
         )
@@ -396,6 +403,7 @@ def cell_details(t) -> dict:
                     "source": "remote-caller",
                     "target": name,
                     "protocol": "agentcore-http",
+                    "traced": True,
                     "detail": (
                         "boto3 invoke_agent_runtime (SigV4) — cloud IAM is "
                         "the only door; the JSON payload lands on the "
@@ -419,6 +427,7 @@ def cell_details(t) -> dict:
                     "source": "agentforce-client",
                     "target": "agentforce",
                     "protocol": "agentforce-api",
+                    "traced": True,
                     "detail": (
                         f"OAuth + session + message against the GA Agent API "
                         f"— the {twin} twin (closed two-platform pairing). How "
@@ -443,6 +452,7 @@ def cell_details(t) -> dict:
                     "source": "remote-caller",
                     "target": name,
                     "protocol": proto,
+                    "traced": True,
                     "detail": (
                         f"The lab's {proto.upper()} shim serves the protocol "
                         "surface Salesforce lacks."
@@ -452,6 +462,7 @@ def cell_details(t) -> dict:
                     "source": "agentforce-client",
                     "target": "agentforce",
                     "protocol": "agentforce-api",
+                    "traced": True,
                     "detail": (
                         "The shim proxies to the GA Agent API — OAuth + "
                         "session + message, recorded as real hops."
@@ -475,6 +486,7 @@ def cell_details(t) -> dict:
                     "source": "remote-caller",
                     "target": name,
                     "protocol": "a2a",
+                    "traced": True,
                     "detail": (
                         "message/send against the agent's A2A endpoint — "
                         "Entra bearer (azure-ad ADC), v1.0 card fetched from "
@@ -485,6 +497,8 @@ def cell_details(t) -> dict:
                     "source": "foundry-researcher",
                     "target": "gpt-5-mini",
                     "protocol": "internal",
+                    "traced": False,
+                    "why_untraced": "The prompt agent runs inside Foundry Agent Service, where the lab has no seam. Only the calls into and out of the platform are recorded.",
                     "detail": (
                         "The prompt agent runs inside Foundry Agent Service "
                         "— platform-interior; the response id is the "
@@ -507,6 +521,7 @@ def cell_details(t) -> dict:
                     "source": "foundry-client",
                     "target": name,
                     "protocol": "foundry-api",
+                    "traced": True,
                     "detail": (
                         "responses.create with an agent_reference on the "
                         "project endpoint — Entra bearer, "
@@ -517,6 +532,8 @@ def cell_details(t) -> dict:
                     "source": "foundry-researcher",
                     "target": "gpt-5-mini",
                     "protocol": "internal",
+                    "traced": False,
+                    "why_untraced": "The prompt agent runs inside Foundry Agent Service, where the lab has no seam. Only the calls into and out of the platform are recorded.",
                     "detail": (
                         "The prompt agent runs inside Foundry Agent Service "
                         "— platform-interior; tool calls (the Agentforce "
@@ -540,6 +557,7 @@ def cell_details(t) -> dict:
                     "source": "remote-caller",
                     "target": name,
                     "protocol": "a2a",
+                    "traced": True,
                     "detail": (
                         "message:send against the Agent Engine A2A endpoint "
                         "— IAM bearer (google-adc), a2a-version 1.0, "
@@ -550,6 +568,8 @@ def cell_details(t) -> dict:
                     "source": "adk-researcher",
                     "target": "gemini-2.5-flash-lite",
                     "protocol": "internal",
+                    "traced": False,
+                    "why_untraced": "Gemini runs inside the Vertex AI Agent Engine container, where the lab has no seam. Only request-level Cloud Logging is harvested.",
                     "detail": (
                         "ADK Runner + Gemini (model gemini-2.5-flash-lite) inside "
                         "the Agent Engine container — request-level Cloud "
@@ -583,6 +603,7 @@ def cell_details(t) -> dict:
                     "source": "lab-guide",
                     "target": "claude-api",
                     "protocol": "internal",
+                    "traced": True,
                     "detail": (
                         "Direct Anthropic tool-use loop (Haiku-tier) grounded "
                         "in the lab's own docs, with read tools over the ADR "
@@ -594,7 +615,15 @@ def cell_details(t) -> dict:
         }
     return {
         "blurb": f"Single protocol call to {name} ({platform} over {proto}).",
-        "flow": [{"source": "remote-caller", "target": name, "protocol": proto, "detail": ""}],
+        "flow": [
+            {
+                "source": "remote-caller",
+                "target": name,
+                "protocol": proto,
+                "traced": True,
+                "detail": "",
+            }
+        ],
         "question": question,
     }
 
@@ -603,7 +632,8 @@ async def run_via_bridge(req: AgentRequest, target: str) -> dict:
     """Route a run through the bridge (Path A shape) so the trace shows the
     full loop: caller -> bridge -> target agent [-> Agentforce] -> back."""
     bridge_url = os.environ.get("A2ALAB_BRIDGE_URL", "http://localhost:8100")
-    headers = {"x-trace-id": req.trace_id}
+    # D130: name the caller, or the bridge records this as the Apex action.
+    headers = {"x-trace-id": req.trace_id, "x-a2alab-caller": "remote-caller"}
     if os.environ.get("BRIDGE_TOKEN"):
         headers["x-bridge-token"] = os.environ["BRIDGE_TOKEN"]
     async with httpx.AsyncClient(timeout=120.0) as http:

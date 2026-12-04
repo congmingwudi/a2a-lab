@@ -384,11 +384,7 @@ class PgClient:
         return self._batch_data_api(sql, param_sets)
 
     def _batch_data_api(self, sql: str, param_sets: list[dict[str, Any]]) -> int:
-        if self._rds is None:
-            import boto3
-
-            region = self.cluster_arn.split(":")[3]
-            self._rds = boto3.client("rds-data", region_name=region)
+        rds = self._rds_client()
         CHUNK = 200  # well under the Data API's per-call parameter-set ceiling
         for start in range(0, len(param_sets), CHUNK):
             chunk = param_sets[start : start + CHUNK]
@@ -397,7 +393,7 @@ class PgClient:
             ]
             for attempt in range(8):
                 try:
-                    self._rds.batch_execute_statement(
+                    rds.batch_execute_statement(
                         resourceArn=self.cluster_arn,
                         secretArn=self.secret_arn,
                         database=self.database,
@@ -417,6 +413,29 @@ class PgClient:
                     time.sleep(5)
         return len(param_sets)
 
+    def _rds_client(self):
+        """The Data API client — federation-aware (D130).
+
+        The cluster ARN names its region (arn:aws:rds:<region>:...) — parsed so
+        the SSO profile's default region can't misroute us. In the Agent Engine
+        container (A2ALAB_AWS_ROLE_ARN set) there is no AWS credential chain at
+        all: the client comes from interop.cloud_auth.aws_session(), which
+        trades the container's Google identity for 1-hour role credentials.
+        Those expire, so that path is NOT cached here — aws_session() caches
+        and refreshes the credentials, and a client is cheap to rebuild.
+        """
+        region = self.cluster_arn.split(":")[3]
+        from interop.cloud_auth import AWS_ROLE_VAR, aws_session
+
+        if os.environ.get(AWS_ROLE_VAR):
+
+            return aws_session(region).client("rds-data")
+        if self._rds is None:
+            import boto3
+
+            self._rds = boto3.client("rds-data", region_name=region)
+        return self._rds
+
     def ensure_schema(self) -> None:
         for stmt in DDL:
             self.execute(stmt)
@@ -424,13 +443,7 @@ class PgClient:
     # ---- Data API backend -------------------------------------------------
 
     def _execute_data_api(self, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        if self._rds is None:
-            import boto3
-
-            # The cluster ARN names its region (arn:aws:rds:<region>:...) —
-            # parse it so the SSO profile's default region can't misroute us.
-            region = self.cluster_arn.split(":")[3]
-            self._rds = boto3.client("rds-data", region_name=region)
+        rds = self._rds_client()
         parameters = [{"name": k, "value": self._typed(v)} for k, v in params.items()]
         # Scale-to-zero Aurora resumes on first touch and the Data API
         # throws transient errors until it's up (~15s); the HTTP endpoint
@@ -438,7 +451,7 @@ class PgClient:
         resp = None
         for attempt in range(8):
             try:
-                resp = self._rds.execute_statement(
+                resp = rds.execute_statement(
                     resourceArn=self.cluster_arn,
                     secretArn=self.secret_arn,
                     database=self.database,

@@ -222,6 +222,7 @@ flowchart TB
   BROKER -.->|"consult (unproven end to end)"| FACES
   RUNTIMES -->|"consult"| SHIM
   ADK -->|"consult"| SHIM
+  ADK -.->|"trace hops, federated (D130)"| OBS
   FOUNDRY -->|"consult"| SHIM
   CMA -->|"MCP tools"| FANOUT
   SHIM --> AF
@@ -572,7 +573,7 @@ flowchart TB
   FT -->|"console only: frontdoor embed (WS19)"| E7
 
   subgraph FED["Federation — direction matters"]
-    G2A["GCP to AWS:<br/>AWS trusts accounts.google.com<br/>ONE role"]
+    G2A["GCP to AWS:<br/>AWS trusts accounts.google.com<br/>ONE role: AgentCore invoke<br/>+ trace-store write (D130)"]
     A2G["AWS to GCP:<br/>pool + provider + mapping<br/>+ condition + impersonation<br/>FIVE objects, ONE pool<br/>4 bound roles"]
   end
   TR -.-> A2G
@@ -613,7 +614,9 @@ credentials and a static IAM key as Heroku config vars
 (`deploy/heroku/deploy_langgraph.sh`). The Vertex AI Agent Engine agents (WS2/WS8)
 carry `SF_CLIENT_SECRET`, `SF_AF_A2A_CLIENT_SECRET` (D106), `AZURE_CLIENT_SECRET`
 and the shim token as Agent Engine env vars copied from `.env` by
-`deploy/adk/deploy_adk.py`; only their AWS identity is federated (D40). On AWS
+`deploy/adk/deploy_adk.py`; only their AWS identity is federated (D40). That
+federated role invokes the AgentCore legs and writes the containers' trace hops
+to Aurora (`write-trace-store`, writer secret only, D130). On AWS
 itself, the obs MCP Lambda (`a2alab-obs-mcp`, D23) still holds
 `A2ALAB_OBS_MCP_TOKEN` in its own function env (`interop.secret_env` already
 supports moving it into a runtime secret). The Foundry RemoteA2A project
@@ -1299,8 +1302,8 @@ flowchart LR
 | `src/obs_mcp/` | `deploy/obs/expose_mcp.sh` (`--code` for code alone) | Function code for `a2alab-obs-mcp`. **Nothing pushed this zip until 2026-07-27** — `expose_mcp.sh` built the API and left the code to a hand-run `update-function-code` | AWS |
 | `observability/pg.py` `DDL` + `ROLE_GRANTS` | `scripts/pg_migrate.py` | Schema changes in Aurora `a2alab`, run as the **table owner**, plus (WS19/D69) `lab_reader`'s federation posture — read-only, 15s `statement_timeout`, `CONNECTION LIMIT 15`, SELECT on `lab.*` + default privileges. `pg_backfill.py` (rows only) connects as `lab_writer`, which cannot ALTER | AWS |
 | `config/salesforce_ip_ranges.yaml` | `deploy/obs/deploy_datacloud_ingress.sh` | WS19/D69+D70: a scoped, TLS-only **5432 ingress** rule on SG `a2alab-aurora-sg` for the Data Cloud tenant's egress `/32`s (eu-central-1 → the us-east-1 cluster) — the one path the Data API design avoided, for the Zero Copy connector only. The D23 lab-host `/32` left over from provisioning was revoked on 2026-10-29 (L5). The IPs come from the **"IP Addresses Used by Data 360 Services"** article, NOT `ip-ranges.salesforce.com` (D70). `--verify` checks that every pinned `/32` is authorized on the SG and that nothing unpinned is (the article has no JSON manifest to diff); `--tls` associates a custom cluster parameter group (`rds.force_ssl=1`); `--revoke` takes it back down. The Data 360 connection itself is created in the Setup UI (WS19 item 5, D70), not here | AWS |
-| `src/platforms/adk/` | `deploy/adk/deploy_adk.py` | Agent Engine deployments `a2alab-adk-researcher`, `a2alab-supply-orchestrator-adk`, `a2alab-logistics-agent` | GCP |
-| — | `deploy/adk/provision_aws_federation.py` | GCP→AWS trust: one IAM role | AWS |
+| `src/platforms/adk/` | `deploy/adk/deploy_adk.py` | Agent Engine deployments `a2alab-adk-researcher`, `a2alab-supply-orchestrator-adk`, `a2alab-logistics-agent`. Trace sink `jsonl,postgres`: hops land in Aurora through the federated role (D130) | GCP |
+| — | `deploy/adk/provision_aws_federation.py` | GCP→AWS trust: one IAM role (`a2alab-adk-fanout`) with two inline policies — `invoke-agentcore-runtimes` (the fan-out's AWS leg) and `write-trace-store` (Data API + writer secret, so the Agent Engine containers' hops reach the hosted trace store; D130) | AWS |
 | — | `deploy/fanout/provision_gcp_federation.py` | AWS→GCP: pool, provider, mapping, condition, impersonation | GCP |
 | — | `deploy/agentcore/gcp_federation.sh strands` | AWS→GCP: binds the Strands **AgentCore runtime's** execution role (read off the live runtime) into the existing `a2alab-aws` pool as one more `principalSet` member — the native-direct half of the Strands → Google ADK cell (WS5). No new pool: same trust-with-an-account, one more bound role, same as the bridge/console federation | GCP |
 | `src/platforms/foundry/core.py` | `deploy/foundry/provision_foundry.py`, `provision_leg_agent.py` | Foundry agents + RemoteA2A connection to the shim + inbound A2A | Azure |

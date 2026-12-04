@@ -7,6 +7,7 @@ session ledger and executes only the allow-listed Agentforce function.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import hashlib
 import json
 import os
@@ -18,9 +19,81 @@ from typing import Any
 
 from interop import delegation
 from interop.clients.base import RemoteAgentClient, RemoteAgentError
-from interop.models import AgentRequest, AgentResponse
+from interop.models import AgentRequest, AgentResponse, new_trace_id
+from interop.trace import Hop
 
 MAX_TOOL_OUTPUT_BYTES = 4_000_000
+
+# The client is cached per target and shared across concurrent console runs, so
+# the trace a wire exchange belongs to rides a contextvar (snapshotted per
+# asyncio Task), not an attribute on the client.
+_WIRE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("agents_api_wire", default=None)
+
+
+def _body(raw: bytes) -> Any:
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return raw.decode("utf-8", errors="replace")
+
+
+def _wire_hooks(target_name: str) -> dict:
+    """httpx event hooks recording the console↔OpenAI exchanges as trace hops.
+
+    Every POST (session create, input message, tool result, cancel) is recorded
+    with its raw JSON body both ways. GET polls run every 0.5s, so only the ones
+    that carry something are recorded: a retrieve returning required_actions
+    (the managed agent asking the lab to run ask_agentforce) and the items read
+    that fetches the answer. The rest are counted onto the next recorded hop.
+    """
+    from interop.trace import TraceEvent, get_recorder
+
+    async def on_request(request):
+        request.extensions["a2alab_t0"] = time.perf_counter()
+
+    async def on_response(response):
+        wire = _WIRE.get()
+        if not wire:
+            return
+        request = response.request
+        path = request.url.path
+        await response.aread()
+        body = _body(response.content)
+        if request.method == "GET":
+            carries = (isinstance(body, dict) and body.get("required_actions")) or path.endswith(
+                "/items"
+            )
+            if not carries and response.status_code < 400:
+                wire["polls"] += 1
+                return
+        detail = f"{request.method} {path}"
+        if wire["polls"]:
+            detail += f" · after {wire['polls']} status poll(s)"
+            wire["polls"] = 0
+        rec = get_recorder()
+        sid = body.get("id") if isinstance(body, dict) and path.endswith("/sessions") else None
+        rec.record(
+            TraceEvent(
+                trace_id=wire["trace_id"],
+                source=wire["source"],
+                target="openai-platform",
+                protocol="openai-agents-api",
+                transport_detail=detail,
+                request_payload_raw=_body(request.content) if request.method != "GET" else None,
+                response_payload_raw=body,
+                status="ok" if response.status_code < 400 else "error",
+                latency_ms=int(
+                    (time.perf_counter() - request.extensions.get("a2alab_t0", time.perf_counter()))
+                    * 1000
+                ),
+                hop_seq=rec.next_hop_seq(wire["trace_id"]),
+                platform_ref=sid,
+            )
+        )
+
+    return {"request": [on_request], "response": [on_response]}
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -393,7 +466,13 @@ class AgentsApiClient(RemoteAgentClient):
         if self._sdk is None:
             from openai import AsyncOpenAI
 
-            self._sdk = AsyncOpenAI(api_key=os.environ["OPENAI_AGENTS_API_KEY"], max_retries=0)
+            from openai import DefaultAsyncHttpxClient
+
+            self._sdk = AsyncOpenAI(
+                api_key=os.environ["OPENAI_AGENTS_API_KEY"],
+                max_retries=0,
+                http_client=DefaultAsyncHttpxClient(event_hooks=_wire_hooks(self.target_name)),
+            )
         return self._sdk
 
     async def ask(self, req: AgentRequest) -> AgentResponse:
@@ -403,6 +482,7 @@ class AgentsApiClient(RemoteAgentClient):
         user = meta.get("user_context") or {}
         owner = str(user.get("sub") or meta.get("owner") or "lab-service")
         scenario = str(meta.get("scenario") or self.target_name)
+        req.trace_id = req.trace_id or new_trace_id()
         conversation = req.session_id or req.trace_id or str(uuid.uuid4())
         key = (owner, scenario, conversation)
         lock = self._locks.setdefault(key, asyncio.Lock())
@@ -412,7 +492,22 @@ class AgentsApiClient(RemoteAgentClient):
             self.ledger.reserve(*key, self.agent_id, self.config_hash, req.trace_id, req.message)
             lease = self.ledger.claim(*key, self.timeout)
             try:
-                return await self._ask_locked(req, key)
+                # The console→OpenAI exchanges are recorded at the wire by the
+                # httpx hooks (_wire_hooks); this binds them to the run's trace.
+                token = _WIRE.set(
+                    {
+                        "trace_id": req.trace_id,
+                        "polls": 0,
+                        # The bridge forwards with a delegation rider (depth
+                        # >= 1, the reverse D123 flow's bridge → openai-platform
+                        # leg); a console run is the origin caller.
+                        "source": "bridge" if delegation.depth_of(req) else "remote-caller",
+                    }
+                )
+                try:
+                    return await self._ask_locked(req, key)
+                finally:
+                    _WIRE.reset(token)
             finally:
                 self.ledger.release(*key, lease)
 
@@ -435,7 +530,10 @@ class AgentsApiClient(RemoteAgentClient):
             current = _dict(await sessions.retrieve(sid, timeout=remaining()))
             if not previous_turn_id:
                 previous_turns = [
-                    t async for t in sessions.turns.list(sid, limit=1, order="desc", timeout=remaining())
+                    t
+                    async for t in sessions.turns.list(
+                        sid, limit=1, order="desc", timeout=remaining()
+                    )
                 ]
                 previous_turn_id = _dict(previous_turns[0]).get("id") if previous_turns else None
             recovering = row["input_state"] == "reserved"
@@ -512,7 +610,21 @@ class AgentsApiClient(RemoteAgentClient):
                         raise RemoteAgentError("managed required action lacks turn/call ID")
                     saved = self.ledger.tool_result(sid, turn_id, call_id)
                     if saved is None:
-                        result = await self._run_tool(req, action, deadline)
+                        # The function runs HERE, on the lab host — record it,
+                        # so OpenAI handing the call over is not drawn untraced.
+                        with Hop(
+                            req.trace_id,
+                            source="openai-platform",
+                            target="agentforce-client",
+                            protocol="internal",
+                            transport_detail=f"function_call {action.get('name')} "
+                            f"call_id={call_id} (executed by the lab)",
+                            request_payload=action.get("arguments"),
+                        ) as tool_hop:
+                            result = await self._run_tool(req, action, deadline)
+                            tool_hop.response_payload = result
+                            if not result.get("success"):
+                                tool_hop.event.status = "error"
                         idem = self.ledger.save_tool_result(sid, turn_id, call_id, result)
                     else:
                         result, idem = saved["result"], saved["key"]

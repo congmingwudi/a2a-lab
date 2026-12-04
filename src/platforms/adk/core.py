@@ -258,6 +258,9 @@ def _get_foundry_client():
             auth={"scheme": "azure-ad"},
             card_path="agentCard/v1.0",
             target_name="foundry-a2a",
+            # D130: recorded under the agent that makes the call, not the
+            # A2AClient's "client" default (which reads as the console).
+            source_name="adk-researcher",
             timeout=float(os.environ.get("FOUNDRY_A2A_TIMEOUT_S", "60")),
         )
     return _foundry_client

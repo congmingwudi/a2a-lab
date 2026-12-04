@@ -211,7 +211,7 @@
      lab plumbing gray, and AgentCore/AWS steel — on every chip surface */
   .badge.agentforce, .badge.agent-api { --tag: var(--chip-agentforce); }
   .badge.claude, .badge.managed-agents, .badge.agent-sdk { --tag: var(--chip-claude); }
-  .badge.openai, .badge.agents-sdk { --tag: var(--chip-openai); }
+  .badge.openai, .badge.agents-sdk, .badge.openai-agents-api { --tag: var(--chip-openai); }
   .badge.adk, .badge.gemini, .badge.agent-engine { --tag: var(--chip-google); }
   .badge.foundry, .badge.azure, .badge.foundry-api, .badge.gpt-5-mini { --tag: var(--chip-foundry); }
   .badge.bridge, .badge.daily-brief { --tag: var(--chip-lab); }
@@ -778,6 +778,7 @@
   .ghost-tag { flex: none; font: 600 10px var(--font-mono); color: var(--muted);
                text-transform: uppercase; letter-spacing: .5px; cursor: help;
                border: 1px dashed var(--border-hi); border-radius: 999px; padding: 1px 8px; }
+  .ghost-tag.missing { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
   .hop.has-err { border-color: color-mix(in srgb, var(--err) 45%, transparent); }
   pre.err-pre { color: var(--err); border-color: color-mix(in srgb, var(--err) 35%, transparent); }
   .hop-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px; cursor: pointer; }
@@ -2567,7 +2568,8 @@ async function loadDecisions() {
 const PROTO_COLOR = {
   rest: "var(--rest)", mcp: "var(--mcp)", a2a: "var(--a2a)",
   "agentforce-api": "var(--agentforce-api)", "managed-agents-api": "var(--managed-agents-api)",
-  "foundry-api": "var(--chip-foundry)", internal: "var(--internal)",
+  "foundry-api": "var(--chip-foundry)", "openai-agents-api": "var(--chip-openai)",
+  internal: "var(--internal)",
 };
 
 function participantsOf(t) {
@@ -2613,7 +2615,13 @@ function memoryScopeMapHtml(hops, personaLabel, participants) {
     if (!services.has(scope.service)) services.set(scope.service, new Set());
     services.get(scope.service).add(scope.category);
   }
-  if (!services.size) services.set("Shared case memory", new Set(["facts", "preferences"]));
+  // A call path draws the map only from memory hops it actually recorded. The
+  // illustrative default (both categories) belongs to the Details pane, which
+  // passes no hops; a turn that never read memory must not show a memory map.
+  if (!services.size) {
+    if (hops && hops.length) return "";
+    services.set("Shared case memory", new Set(["facts", "preferences"]));
+  }
   const persona = scopes[0]?.persona || personaLabel || "Server-resolved customer owner";
   return `<div class="memory-scope-map" role="img"
     aria-label="Memory hierarchy: ${esc(persona)}, then shared case memory, then facts and preferences; Claude, OpenAI, and Agentforce are execution participants">
@@ -2647,10 +2655,18 @@ function describeTrace(t, memoryPersona) {
 
   // Entry over the Agent API = an Agentforce-first scenario: the later
   // agentforce-api hops are the way IN, not Claude calling back (Path B).
-  const afEntry = hops[0] && hops[0].protocol === "agentforce-api";
+  // Entry is the FIRST hop that leaves the caller, not merely the first hop:
+  // an OpenAI Agents API turn opens with its own entry hop and then consults
+  // Agentforce over the Agent API as a delegate — that is not Agentforce-first.
+  const entryHop = hops.find(h => ["remote-caller", "caller", "console"].includes(h.source)) || hops[0];
+  const afEntry = !!entryHop && entryHop.protocol === "agentforce-api";
+  const oaEntry = !!entryHop && entryHop.protocol === "openai-agents-api";
   if (afEntry) {
     parts.push(`<b>Entry:</b> you talked to the <b>Agentforce agent</b> over the GA Agent API — it owns
       the whole answer and orchestrates everything below.`);
+  } else if (oaEntry) {
+    parts.push(`<b>Entry:</b> you talked to the saved <b>OpenAI agent</b> over the Agents API (D123) — it
+      owns the session and the answer, and orchestrates everything below.`);
   }
 
   const bridgeHop = hops.find(h => h.target === "bridge");
@@ -2688,7 +2704,7 @@ function describeTrace(t, memoryPersona) {
         (${[...legTargets].map(esc).join(", ")}) as independent legs under one trace id — they run
         concurrently, so the turn costs the slowest leg, and each leg is reported on its own (a failed
         leg is named, never omitted). The per-leg hops are below.`);
-    } else if (entry) {
+    } else if (entry && !oaEntry) {
       parts.push(`<b>Direct cell:</b> a caller invoked <b>${esc(entry.target)}</b> over <b>${esc(entry.protocol)}</b>.`);
     }
   }
@@ -2703,7 +2719,9 @@ function describeTrace(t, memoryPersona) {
   const claudeInvolved = tgts.has("claude-managed-agents") || tgts.has("anthropic-managed-agents") || tgts.has("claude-agent-sdk");
   if (afHops.length && !afEntry) {
     const lifecycle = afHops.map(h => (h.transport_detail || "").split(" ")[0]).join(" → ");
-    if (claudeInvolved) {
+    if (oaEntry) {
+      parts.push(`<b>Cross-platform consult:</b> mid-answer, the OpenAI agent called its <code>ask_agentforce</code> function; the lab executed it against the dedicated Agentforce twin over the Salesforce <b>Agent API</b> (${esc(lifecycle)}) and returned the twin's reply for OpenAI to fold into its answer.`);
+    } else if (claudeInvolved) {
       parts.push(`<b>Cross-platform consult:</b> mid-answer, Claude called its <code>ask_agentforce</code> tool, which drove the Salesforce <b>Agent API</b> (${esc(lifecycle)}) and folded the Agentforce agent's reply into Claude's answer.`);
     } else {
       parts.push(`The Salesforce <b>Agent API</b> handled the conversation (${esc(lifecycle)}).`);
@@ -2770,7 +2788,7 @@ function renderDiagram(t) {
     const dir = x2 > x1 ? 1 : -1;
     svg += `<line x1="${x1}" y1="${y}" x2="${x2 - 4 * dir}" y2="${y}" stroke="${color}" stroke-width="1.6" marker-end="url(#arr-${!h._ghost && h.protocol in PROTO_COLOR ? h.protocol : "internal"})" ${h.status === "error" || h._ghost ? 'stroke-dasharray="5 3"' : ""}/>`;
     const mid = (x1 + x2) / 2;
-    const label = h._ghost ? `${h.protocol} · untraced`
+    const label = h._ghost ? `${h.protocol} · ${h._missing ? "not recorded" : "untraced"}`
       : `${h.protocol}${h.latency_ms != null ? " · " + h.latency_ms + "ms" : ""}${h.status === "error" ? " · ERROR" : ""}`;
     svg += `<text class="alabel" x="${mid}" y="${y - 5}" text-anchor="middle"${h.status === "error" ? ' fill="var(--err)"' : ""}>${esc(label)}</text>`;
   });
@@ -2833,7 +2851,8 @@ function routeFlow(flow, afRoute) {
   for (const step of flow) {
     if (step.target === "bridge") {
       out.push({
-        source: "agentforce-apex", target: "google-adk-a2a", protocol: "a2a",
+        source: "agentforce-apex", target: "google-adk-a2a", protocol: "a2a", traced: false,
+        why_untraced: "Apex calls Agent Engine directly, with no lab seam on the route. Only the Agentforce reply comes back to the lab.",
         detail: "Direct route: the twin's Apex action calls Vertex AI Agent Engine's "
           + "platform-native A2A endpoint itself (message:send, a2a-version 1.0, Google OAuth "
           + "via the JWT-bearer named credential) — no lab bridge, so the lab records nothing "
@@ -2861,7 +2880,7 @@ function channelFlow(flow, afChannel) {
     if (step.protocol === "agentforce-api" && String(step.target).toLowerCase() === "agentforce"
         && afChannel === "a2a-native") {
       out.push({
-        source: "client", target: "agentforce", protocol: "a2a",
+        source: "client", target: "agentforce", protocol: "a2a", traced: true,
         detail: "The a2a-native channel (D106): the agent's ask_agentforce_a2a_native tool sends "
           + "an A2A 1.0 SendMessage straight to Agentforce's own inbound A2A server "
           + "(api.salesforce.com/einstein/ai-agent/a2a/<twin>) — a client-credentials OrgJWT from "
@@ -2871,13 +2890,13 @@ function channelFlow(flow, afChannel) {
       });
     } else if (step.protocol === "agentforce-api" && String(step.target).toLowerCase() === "agentforce") {
       out.push({
-        source: "client", target: "agentforce-a2a-shim", protocol: "a2a",
+        source: "client", target: "agentforce-a2a-shim", protocol: "a2a", traced: true,
         detail: "The a2a-shim channel (D28): the agent's ask_agentforce_a2a tool sends an A2A "
           + "message/send to the lab's AWS-hosted shim (API Gateway + Lambda) instead of the GA "
           + "Agent API — x-lab-token auth, D27 rider on the outbound question.",
       });
       out.push({
-        source: "agentforce-a2a-shim", target: "agentforce", protocol: "agentforce-api",
+        source: "agentforce-a2a-shim", target: "agentforce", protocol: "agentforce-api", traced: true,
         detail: "Inside the Lambda the shim proxies the A2A task to the GA Agent API — OAuth + "
           + "session + message against the calling platform's paired twin (D25 twin routing via "
           + "the delegation rider). The shim records these hops to the Aurora trace store; the "
@@ -2910,14 +2929,15 @@ function topologyFlow(flow, afTopology) {
     if (String(step.source).toLowerCase() === "agentforce" && step.target === "agentforce-apex") {
       LEGS.forEach((leg, i) => {
         out.push({
-          source: "agentforce", target: "agentforce-apex", protocol: "internal",
+          source: "agentforce", target: "agentforce-apex", protocol: "internal", traced: false,
+          why_untraced: "Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.",
           detail: `SERIAL callout ${i + 1} of 3 — ${leg.unit}. The agent invokes its A2ALab: `
             + `Consult One Unit action; Apex posts to the bridge at target ${leg.target}. Apex `
             + `callouts are serial and batch-capped at one, so this blocks until the leg returns `
             + `before the next can start.`,
         });
         out.push({
-          source: "agentforce-orchestrator-via-bridge", target: leg.target, protocol: leg.protocol,
+          source: "agentforce-orchestrator-via-bridge", target: leg.target, protocol: leg.protocol, traced: true,
           detail: `${leg.unit} BU. The bridge forwards this ONE leg (D27 rider, depth 2) and returns `
             + `its section. On a full three-leg run the stacked ~110s callouts overrun the 120s Apex `
             + `budget — a later leg is abandoned mid-turn (HTTP 200, heading present, content gone), `
@@ -2935,12 +2955,20 @@ function topologyFlow(flow, afTopology) {
   return out;
 }
 
+// D130: hosted mode records the resolved twin name (claude-rest-hosted) while
+// flows name the logical target (claude-rest) — the same leg, so match both.
+function hopName(s) {
+  const n = String(s || "").toLowerCase().trim().replace(/-hosted$/, "");
+  return CALLER_ALIASES.has(n) ? "remote-caller" : n;
+}
+
+// D130: every flow step DECLARES whether the lab records it (`traced`). A
+// step declared traced that has no matching hop is NOT "platform-interior" —
+// it is an expected hop that did not arrive (a failed leg, a missing sink, or
+// name drift), and saying "untraced" there hides a bug. `_missing` marks it.
 function withGhostHops(hops, flow) {
   if (!flow || !flow.length || !hops.length) return hops;
-  const norm = s => {
-    const n = String(s || "").toLowerCase().trim();
-    return CALLER_ALIASES.has(n) ? "remote-caller" : n;
-  };
+  const norm = hopName;
   const used = new Set();
   const inserts = [];
   let lastMatched = -1;
@@ -2963,6 +2991,7 @@ function withGhostHops(hops, flow) {
       out.push({
         source: ins.step.source, target: ins.step.target, protocol: ins.step.protocol,
         transport_detail: ins.step.detail || "", _ghost: true,
+        _missing: ins.step.traced === true, why_untraced: ins.step.why_untraced || "",
       });
     }
   }
@@ -2972,6 +3001,21 @@ function withGhostHops(hops, flow) {
 const GHOST_TIP = "This leg runs inside the remote platform's runtime. The lab records wire hops "
   + "at its own seams, and this platform's interior telemetry is ephemeral — see the "
   + "Observability coverage panel.";
+const MISSING_TIP = "The lab records this leg at one of its own seams (the flow declares it traced, "
+  + "D130), but no hop arrived for this turn — the leg failed or was skipped, its trace sink is "
+  + "not persisting, or the recorded names drifted from the flow. Check the hop list and the "
+  + "Observability coverage panel.";
+
+// One tag for a planned step, from its declaration (D130) — never inferred
+// from the protocol name. `why_untraced` rides the tooltip.
+function traceTagHtml(step) {
+  if (step._missing) return `<span class="ghost-tag missing" title="${esc(MISSING_TIP)}">expected hop · not recorded</span>`;
+  if (step.traced === false || (step._ghost && !step._missing)) {
+    const tip = step.why_untraced ? `${step.why_untraced} ${GHOST_TIP}` : GHOST_TIP;
+    return `<span class="ghost-tag" title="${esc(tip)}">platform-interior · untraced</span>`;
+  }
+  return "";
+}
 
 function traceSectionHtml(t, title, flow, memoryPersona) {
   if (!t || !t.hops.length) {
@@ -2993,7 +3037,7 @@ function traceSectionHtml(t, title, flow, memoryPersona) {
           <span class="badge ${h.protocol}">${h.protocol}</span>
           <span class="route">${esc(h.source)} → <b>${esc(h.target)}</b>
             <span class="td"> · ${esc((h.transport_detail || "").split(/\s+/).slice(0, 14).join(" "))}…</span></span>
-          <span class="ghost-tag" title="${esc(GHOST_TIP)}">platform-interior · untraced</span>
+          ${traceTagHtml(h)}
         </div>
       </div>`;
       const key = t.trace_id + ":" + i;
@@ -6261,7 +6305,7 @@ function cellFlow(t, bridged) {
   if (!t || !t.flow) return null;
   if (!bridged) return t.flow;
   return [{
-    source: "remote-caller", target: "bridge", protocol: "rest",
+    source: "remote-caller", target: "bridge", protocol: "rest", traced: true,
     detail: "POST /invoke/" + t.name + " on the lab bridge — the same path the Agentforce Apex "
       + "action uses (Agentforce outbound is REST-only); the bridge fans out to the target over "
       + "its own protocol.",
@@ -12132,8 +12176,7 @@ function detailsTabHtml() {
         <h3>What happens, step by step</h3>
         <ol class="steps">${flow.map(h => `
           <li><span class="badge ${esc(h.protocol)}">${esc(h.protocol)}</span>
-              <span class="who">${esc(h.source)} → ${esc(h.target)}</span>${h.protocol === "internal"
-                ? ` <span class="ghost-tag" title="${esc(GHOST_TIP)}">platform-interior · untraced</span>` : ""}<br>${esc(h.detail || "")}</li>`).join("")}
+              <span class="who">${esc(h.source)} → ${esc(h.target)}</span>${h.traced === false ? " " + traceTagHtml(h) : ""}<br>${esc(h.detail || "")}</li>`).join("")}
         </ol>
       </div>` : ""}
       ${agents.length ? `<div class="flow">
@@ -12166,8 +12209,7 @@ function detailsTabHtml() {
       <h3>What happens, step by step</h3>
       <ol class="steps">${flow.map(h => `
         <li><span class="badge ${esc(h.protocol)}">${esc(h.protocol)}</span>
-            <span class="who">${esc(h.source)} → ${esc(h.target)}</span>${h.protocol === "internal"
-              ? ` <span class="ghost-tag" title="${esc(GHOST_TIP)}">platform-interior · untraced</span>` : ""}<br>${esc(h.detail || "")}</li>`).join("")}
+            <span class="who">${esc(h.source)} → ${esc(h.target)}</span>${h.traced === false ? " " + traceTagHtml(h) : ""}<br>${esc(h.detail || "")}</li>`).join("")}
       </ol>
     </div>` : ""}
     ${(s.agents || []).length ? `<div class="flow">
