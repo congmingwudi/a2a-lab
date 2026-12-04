@@ -151,11 +151,19 @@ def assemble_bundle() -> list[str]:
     (BUILD / "platforms" / "__init__.py").write_text("")
     for pkg in ("adk", "agentforce"):
         shutil.copytree(REPO / "src" / "platforms" / pkg, BUILD / "platforms" / pkg)
+    # D130: the Aurora trace sink. interop.trace imports observability.pg
+    # lazily when A2ALAB_TRACE_SINK names postgres; without the package in the
+    # bundle the sink fails at first hop and the container's hops land only in
+    # /tmp. Just the four modules that import chain needs — not the harvest
+    # sources, which pull in every platform's client library.
+    (BUILD / "observability").mkdir()
+    for mod in ("__init__.py", "base.py", "store.py", "pg.py"):
+        shutil.copy(REPO / "src" / "observability" / mod, BUILD / "observability" / mod)
     # Relative paths from BUILD (the deploy chdirs there): the bundle keeps
     # the given path structure, so top-level names are what make
     # `import interop` / `import platforms` resolve in the runtime —
     # absolute paths break placement (learned from a failed first deploy).
-    return ["interop", "orchestration", "platforms", "labconfig"]
+    return ["interop", "orchestration", "platforms", "labconfig", "observability"]
 
 
 def runtime_env() -> dict[str, str]:
@@ -183,9 +191,9 @@ def runtime_env() -> dict[str, str]:
     if pub.exists():
         # escaped newlines for env-var safety; identity.public_key() unescapes
         env["A2ALAB_JWT_PUBLIC_KEY"] = pub.read_text().replace("\n", "\\n")
-    # The container FS: keep the trace layer writing somewhere writable —
-    # these hops are ephemeral (the caller's client hop is the lab record).
+    # The container FS: keep the jsonl sink writing somewhere writable.
     env["A2ALAB_TRACE_DIR"] = "/tmp/traces"
+    env.update(trace_sink_env())
     # where the bundled targets.yaml lands inside the container
     env["A2ALAB_TARGETS_PATH"] = "labconfig/targets.yaml"
     # The Agent Engine base image ships
@@ -204,6 +212,32 @@ def runtime_env() -> dict[str, str]:
     # it — the single-agent roles run their sub-agents sequentially.
     if os.environ.get("A2ALAB_ADK_DISABLE_OTEL") == "1":
         env["OTEL_SDK_DISABLED"] = "true"
+    return env
+
+
+def trace_sink_env() -> dict[str, str]:
+    """D130: persist the container's hops to the hosted Aurora trace store.
+
+    /tmp alone made every hop the engine records (its Agentforce, Foundry and
+    fan-out legs) invisible to the console, which then had to declare them
+    untraced. Postgres needs AWS credentials, and the container's only AWS
+    identity is the federated role — so the sink is enabled only when that
+    role is configured (A2ALAB_ADK_AWS_ROLE_ARN) and the role carries the
+    write-trace-store policy (provision_aws_federation.py). The writer secret
+    is shipped as A2ALAB_PG_SECRET_ARN, the name PgClient reads: the writer
+    role can INSERT trace rows and nothing else (D46).
+    """
+    cluster = os.environ.get("A2ALAB_PG_CLUSTER_ARN")
+    writer = os.environ.get("A2ALAB_PG_WRITER_SECRET_ARN")
+    if not (cluster and writer and os.environ.get("A2ALAB_ADK_AWS_ROLE_ARN")):
+        return {}
+    env = {
+        "A2ALAB_TRACE_SINK": "jsonl,postgres",
+        "A2ALAB_PG_CLUSTER_ARN": cluster,
+        "A2ALAB_PG_SECRET_ARN": writer,
+    }
+    if os.environ.get("A2ALAB_PG_DATABASE"):
+        env["A2ALAB_PG_DATABASE"] = os.environ["A2ALAB_PG_DATABASE"]
     return env
 
 

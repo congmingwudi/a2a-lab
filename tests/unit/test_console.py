@@ -3974,3 +3974,12 @@ def test_adk_orchestrator_warms_by_submit():
     root = Path(__file__).resolve().parents[2]
     targets = yaml.safe_load((root / "config" / "targets.yaml").read_text())["targets"]
     assert targets["adk-orchestrator-a2a"]["options"]["warmup_dispatch"] == "submit"
+
+
+def test_call_path_entry_is_first_caller_hop_and_memory_map_needs_memory_hops():
+    """An OpenAI Agents API turn that consults Agentforce is OpenAI-first, and a
+    call path without a recorded memory hop draws no memory map (D123)."""
+    html = (Path(__file__).parents[2] / "src/console/static/index.html").read_text()
+    assert 'const oaEntry = !!entryHop && entryHop.protocol === "openai-agents-api";' in html
+    assert "the OpenAI agent called its <code>ask_agentforce</code> function" in html
+    assert 'if (hops && hops.length) return "";' in html

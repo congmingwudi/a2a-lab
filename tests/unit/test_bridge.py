@@ -335,3 +335,44 @@ def test_invoke_submit_poll_flag_on_sync_client_degrades(monkeypatch):
     assert data["bridge"]["dispatch_mode"] == "sync"
     assert data["bridge"]["polls"] == 0
     assert len(sync_client.requests) == 1
+
+
+def _bridge_inbound_sources(trace_id):
+    import os
+    from pathlib import Path
+
+    from interop.trace import TRACE_DIR_ENV
+
+    events = [
+        json.loads(line)
+        for f in Path(os.environ[TRACE_DIR_ENV]).glob("*.jsonl")
+        for line in f.read_text().splitlines()
+        if line.strip()
+    ]
+    return [e["source"] for e in events if e["trace_id"] == trace_id and e["target"] == "bridge"]
+
+
+@pytest.mark.parametrize(
+    "extra,expected",
+    [
+        ({}, "agentforce-apex"),  # the Apex action sends the token and nothing else
+        ({"x-a2alab-caller": "strands"}, "strands"),
+        ({"x-a2alab-caller": "remote-caller"}, "remote-caller"),
+        ({"x-a2alab-caller": "Bad Name!"}, "agentforce-apex"),  # unparseable → ignored
+    ],
+)
+def test_bridge_records_the_named_caller_not_apex_for_every_token(
+    bridge, monkeypatch, extra, expected
+):
+    """D130: the token proves a lab caller, not which one — Strands and the
+    console's via-bridge cells carry it too and used to be recorded as Apex."""
+    monkeypatch.setenv("BRIDGE_TOKEN", "tok")
+    client, _ = bridge
+    trace_id = f"trace-caller-{expected}-{len(extra)}"
+    r = client.post(
+        "/invoke/claude-rest",
+        json={"message": "hi"},
+        headers={"x-trace-id": trace_id, "x-bridge-token": "tok", **extra},
+    )
+    assert r.status_code == 200
+    assert _bridge_inbound_sources(trace_id) == [expected]

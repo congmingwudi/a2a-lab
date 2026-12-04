@@ -116,6 +116,30 @@ def invoke_policy(runtime_arns: list[str]) -> dict:
     }
 
 
+def trace_store_policy(cluster_arn: str, writer_secret_arn: str) -> dict:
+    """D130: let the container write its hops to the Aurora trace store.
+
+    Same grant the bridge task role carries (deploy/bridge/deploy_bridge.sh):
+    the Data API on the one cluster, and read of the one WRITER secret — the
+    lab_writer database role can insert trace rows and nothing more (D46).
+    """
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Action": ["rds-data:ExecuteStatement", "rds-data:BatchExecuteStatement"],
+                "Resource": cluster_arn,
+            },
+            {
+                "Effect": "Allow",
+                "Action": "secretsmanager:GetSecretValue",
+                "Resource": writer_secret_arn,
+            },
+        ],
+    }
+
+
 def write_env_var(var: str, value: str) -> None:
     env_path = REPO / ".env"
     lines = env_path.read_text().splitlines()
@@ -176,6 +200,18 @@ def main() -> None:
         PolicyDocument=json.dumps(invoke_policy(runtime_arns)),
     )
     print(f"invoke policy set for {len(runtime_arns)} runtime(s)")
+
+    cluster = os.environ.get("A2ALAB_PG_CLUSTER_ARN")
+    writer = os.environ.get("A2ALAB_PG_WRITER_SECRET_ARN")
+    if cluster and writer:
+        iam.put_role_policy(
+            RoleName=args.role_name,
+            PolicyName="write-trace-store",
+            PolicyDocument=json.dumps(trace_store_policy(cluster, writer)),
+        )
+        print("trace-store write policy set (D130)")
+    else:
+        print("no A2ALAB_PG_CLUSTER_ARN/A2ALAB_PG_WRITER_SECRET_ARN — trace-store policy skipped")
 
     # Deliberately the ADK-scoped names: deploy_adk.py renames them to the
     # A2ALAB_AWS_* pair inside the container. Setting the container's names in

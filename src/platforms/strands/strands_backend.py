@@ -323,7 +323,9 @@ def _build_google_adk_bridge_tool(
         if user_token:
             meta["user_token"] = user_token
         url = base.rstrip("/") + "/invoke/google-adk-a2a"
-        headers = {"x-trace-id": trace_id or ""}
+        # D130: the bridge records the caller it is told; without this header a
+        # token-bearing call is recorded as the Salesforce Apex action.
+        headers = {"x-trace-id": trace_id or "", "x-a2alab-caller": "strands"}
         token = os.environ.get("BRIDGE_TOKEN")
         if token:
             headers["x-bridge-token"] = token

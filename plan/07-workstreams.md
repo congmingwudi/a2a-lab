@@ -4025,5 +4025,7 @@ waiting for the operator's review in a live demo.
    internals and the vendor hashes.
 6. ✅ Add a `3D` phase to the architecture-sweep workflow and its reference doc, with
    the headless render check `shoot.js`.
-7. ⏳ Operator review in a live demo: tour wording, camera stops, and whether the
-   Heroku region can be confirmed so its Unverified chip can be dropped.
+7. ⏳ Operator review in a live demo: tour wording and camera stops. The Heroku
+   region was confirmed 2026-12-03: `heroku apps:info --json` reports region `us`
+   with no space (Common Runtime), and `heroku regions --json` maps `us` to AWS
+   `us-east-1`. Its Unverified flag was dropped.

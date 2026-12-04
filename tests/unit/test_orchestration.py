@@ -334,6 +334,7 @@ class AsyncFakeClient:
         self._sink = sink if sink is not None else []
         self.closed = False
         self.asked = False
+        self.source_name = "client"  # the A2AClient default (D130)
 
     async def submit(self, req):
         self._sink.append((self.name, req))
@@ -391,6 +392,9 @@ async def test_async_dispatch_submits_and_polls_a2a_legs(monkeypatch):
     assert all(r.dispatch_mode == "async" for r in result.results)
     assert all(r.polls >= 2 for r in result.results)
     assert not any(c.asked for c in clients.values())
+    # D130: the client records the submit/poll hops, so it must record them
+    # under the orchestrator's name — not its own "client" default
+    assert all(c.source_name == "a2alab-supply-orchestrator" for c in clients.values())
     # the coverage line surfaces the async dimension, so a fire-then-poll run
     # cannot read like a blocking one
     rendered = result.render()

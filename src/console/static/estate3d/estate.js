@@ -455,7 +455,7 @@ export const SITES = [
   { id: 's-lambda', rg: 'rg-use1', at: [10, 5], bars: [{ c: 'shim', h: 8 }, { c: 'shim', h: 8 }, { c: 'sched', h: 6 }],
     label: 'Lambdas', name: 'Shim, fan-out and harvest functions', refs: ['shim', 'fanout-b', 'sched'] },
   { id: 's-heroku', rg: 'rg-use1', at: [-13, 9], bars: [{ c: 'agent', h: 9 }], label: 'Heroku · LangGraph', name: 'Heroku LangGraph app', refs: ['heroku'],
-    d: 'Drawn in Heroku\'s US runtime. This app\'s exact region is unverified.', facts: ['Unverified: region not confirmed for this app'] },
+    d: 'Runs in Heroku\'s US Common Runtime, which is hosted in AWS us-east-1, next to the rest of the lab.', facts: ['Region: Heroku us (AWS us-east-1), confirmed 2026-12-03'] },
   { id: 's-mule', rg: 'rg-use1', at: [-14, -9], bars: [{ c: 'shim', h: 6 }], s: 'planned', label: 'MuleSoft (stopped)', name: 'MuleSoft Agent Fabric gateway', refs: ['mulesoft'],
     d: 'Deployed, then stopped. On hold.' },
   { id: 's-gcp', rg: 'rg-usc1', at: [0, 0], bars: [{ c: 'agent', h: 10 }, { c: 'agent', h: 10 }, { c: 'agent', h: 10 }], label: 'Agent Engine', name: 'Vertex AI Agent Engine', refs: ['gcp'] },

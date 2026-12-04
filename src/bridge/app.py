@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 
@@ -28,6 +29,20 @@ from interop.trace import Hop
 
 TRACE_HEADER = "x-trace-id"
 TOKEN_HEADER = "x-bridge-token"
+# D130: who is calling the bridge. The token alone cannot say — the console's
+# via-bridge cells and Strands' bridge tool carry it too, and recording them as
+# "agentforce-apex" put a Salesforce hop in call paths that never touched
+# Salesforce. Lab callers name themselves here; Apex sends nothing, so a
+# token-bearing call without the header is still the Apex action.
+CALLER_HEADER = "x-a2alab-caller"
+_CALLER_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+def caller_of(request) -> str:
+    named = (request.headers.get(CALLER_HEADER) or "").strip().lower()
+    if named and _CALLER_RE.match(named):
+        return named
+    return "agentforce-apex" if TOKEN_HEADER in request.headers else "caller"
 
 
 def create_bridge_app(registry: Registry | None = None) -> FastAPI:
@@ -108,7 +123,7 @@ def create_bridge_app(registry: Registry | None = None) -> FastAPI:
         start = time.perf_counter()
         with Hop(
             req.trace_id,
-            source="agentforce-apex" if TOKEN_HEADER in request.headers else "caller",
+            source=caller_of(request),
             target="bridge",
             protocol="rest",
             transport_detail=f"POST /invoke/{target_name}",
@@ -234,7 +249,7 @@ def create_bridge_app(registry: Registry | None = None) -> FastAPI:
             }
             with Hop(
                 trace_id,
-                source="agentforce-apex" if TOKEN_HEADER in request.headers else "caller",
+                source=caller_of(request),
                 target="bridge",
                 protocol="rest",
                 transport_detail="POST /memory/turn (refused)",
@@ -253,7 +268,7 @@ def create_bridge_app(registry: Registry | None = None) -> FastAPI:
         start = time.perf_counter()
         with Hop(
             trace_id,
-            source="agentforce-apex" if TOKEN_HEADER in request.headers else "caller",
+            source=caller_of(request),
             target="bridge",
             protocol="rest",
             transport_detail="POST /memory/turn",
@@ -269,9 +284,7 @@ def create_bridge_app(registry: Registry | None = None) -> FastAPI:
                         mem,
                         trace_id,
                         expected_generation=(
-                            expected_generation
-                            if isinstance(expected_generation, str)
-                            else None
+                            expected_generation if isinstance(expected_generation, str) else None
                         ),
                         **ids,
                     ),
@@ -294,9 +307,7 @@ def create_bridge_app(registry: Registry | None = None) -> FastAPI:
                 )
                 hop.response_payload = payload
                 return payload
-            payload["generation_ms"] = int(
-                (time.perf_counter() - generation_start) * 1000
-            )
+            payload["generation_ms"] = int((time.perf_counter() - generation_start) * 1000)
             payload["generation"] = scope.generation
             payload["profile_memory_suppressed"] = bool(scope.generation)
             if scope.error:
@@ -339,9 +350,10 @@ def create_bridge_app(registry: Registry | None = None) -> FastAPI:
                         phase_budget,
                     )
                 except asyncio.TimeoutError:
-                    write_errors, normalized = [
-                        f"memory ingest over its {phase_budget:g}s budget"
-                    ], False
+                    write_errors, normalized = (
+                        [f"memory ingest over its {phase_budget:g}s budget"],
+                        False,
+                    )
                 errors += write_errors
                 payload["normalized"] = normalized
                 payload["ingest_ms"] = int((time.perf_counter() - ingest_start) * 1000)
@@ -382,7 +394,7 @@ def create_bridge_app(registry: Registry | None = None) -> FastAPI:
         start = time.perf_counter()
         with Hop(
             req.trace_id,
-            source="agentforce-apex" if TOKEN_HEADER in request.headers else "caller",
+            source=caller_of(request),
             target="bridge",
             protocol="rest",
             transport_detail=f"POST /invoke/fanout:{scenario}",

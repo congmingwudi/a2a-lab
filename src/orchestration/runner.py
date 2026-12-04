@@ -490,6 +490,13 @@ async def _run_leg(
     polls = 0
     try:
         client = registry.client_for(leg.target)
+        # D130: the submit/poll hops are recorded by the CLIENT under its own
+        # source_name, which for an A2A client defaults to "client" — so an
+        # async leg used to land as "client → <leg>" while the same leg run
+        # sync landed as "<caller> → <leg>", and the console could not match
+        # the async one to its flow step. The leg is the orchestrator's call.
+        if hasattr(client, "source_name"):
+            client.source_name = caller
         want_async = dispatch_mode == "async"
         if want_async:
             ran_mode = "async" if _async_capable(client) else "async→sync"

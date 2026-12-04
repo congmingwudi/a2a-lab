@@ -122,10 +122,12 @@ scenarios:
       - source: remote-caller
         target: claude-researcher
         protocol: rest
+        traced: true
         detail: The console sends the signed customer turn to the Claude face.
-      - source: claude-researcher
-        target: data-360-agentic-memory
+      - source: memory-adapter
+        target: agentic-memory
         protocol: rest
+        traced: true
         detail: >-
           The face exchanges its service token, resolves the selected customer to the configured
           memory owner, reads context before inference, and closes the written conversation turn
@@ -208,16 +210,19 @@ scenarios:
       - source: remote-caller
         target: openai-researcher
         protocol: rest
+        traced: true
         detail: The console sends the signed customer turn to the OpenAI face.
-      - source: openai-researcher
-        target: data-360-agentic-memory
+      - source: memory-adapter
+        target: agentic-memory
         protocol: rest
+        traced: true
         detail: >-
           OpenAI uses the shared A2ALab_Memory_Case registration and the selected customer's unified
           xid to retrieve context written during the Claude interaction.
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: OpenAI asks Agentforce to create the follow-up Case and returns its Case number.
     agents:
       - title: OpenAI customer-memory agent
@@ -276,17 +281,20 @@ scenarios:
       Attribute shared-memory and system-of-record context separately. Do not create or update CRM.
       If the memory action was unavailable or empty, say so rather than inventing recall.
     flow:
-      - source: remote-caller
-        target: agentforce-client
+      - source: agentforce-client
+        target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: The console creates an owner-and-generation-bound Agentforce session.
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: The deterministic A2ALabMemoryTurn before_reasoning hook posts the user turn.
       - source: bridge
-        target: data-360-agentic-memory
+        target: agentic-memory
         protocol: rest
+        traced: true
         detail: The bridge enforces the fixed registration and mapped customer owner.
     agents:
       - title: Agentforce customer-memory agent
@@ -328,6 +336,7 @@ scenarios:
       - source: remote-caller
         target: claude-agentcore
         protocol: agentcore-http
+        traced: true
         detail: >-
           You (the console) invoke the AWS-hosted runtime via boto3
           invoke_agent_runtime — SigV4/IAM only, no public endpoint, no
@@ -336,6 +345,7 @@ scenarios:
       - source: claude-researcher
         target: claude-agent-sdk
         protocol: internal
+        traced: true
         detail: >-
           Inside the container the adapter drives the Claude Agent SDK —
           model claude-haiku-4-5 — which spawns the Claude Code CLI (Node)
@@ -345,6 +355,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           Mid-answer the model calls ask_agentforce (in-process SDK MCP
           tool). The container itself performs OAuth + session + message
@@ -394,6 +405,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           You talk to the Agentforce agent over the GA Agent API — the same
           Claude-paired twin as the managed variant (one twin per platform
@@ -401,6 +413,9 @@ scenarios:
       - source: agentforce
         target: agentforce-apex
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.
         detail: >-
           STEP 1 — internal truth: A2ALab: Get Account Summary (Apex SOQL
           over Account + open Opportunities + open Cases). CRM data never
@@ -408,6 +423,7 @@ scenarios:
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: >-
           STEP 2 — external delegation: the agent's action POSTs through
           the Named Credential and tunnel to the lab bridge with
@@ -416,6 +432,7 @@ scenarios:
       - source: client
         target: claude-agentcore
         protocol: agentcore-http
+        traced: true
         detail: >-
           Under A2ALAB_MODE=hosted the bridge resolves claude-rest →
           claude-agentcore and invokes the AWS runtime via boto3
@@ -425,6 +442,7 @@ scenarios:
       - source: claude-researcher
         target: claude-agent-sdk
         protocol: internal
+        traced: true
         detail: >-
           The containerized Claude Agent SDK (model claude-haiku-4-5)
           produces the market research and does NOT call back to Agentforce — the rider's directive and
@@ -467,6 +485,7 @@ scenarios:
       - source: remote-caller
         target: claude-researcher
         protocol: rest
+        traced: true
         detail: >-
           You (the console) call the Claude research agent: REST POST /ask on
           :8001. "remote-caller" is how the server-side trace records whoever
@@ -474,6 +493,7 @@ scenarios:
       - source: claude-researcher
         target: claude-managed-agents
         protocol: managed-agents-api
+        traced: true
         detail: >-
           The adapter drives a hosted Anthropic Managed Agents session —
           model claude-haiku-4-5; open the event stream, send the message,
@@ -482,6 +502,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           Mid-answer the model emits an ask_agentforce custom-tool call on
           the event stream. The lab executes it host-side — OAuth
@@ -532,6 +553,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           You talk to the Agentforce agent over the GA Agent API (session +
           message). Its "Customer account status" topic owns the whole
@@ -539,6 +561,9 @@ scenarios:
       - source: agentforce
         target: agentforce-apex
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.
         detail: >-
           STEP 1 — internal truth: the agent calls its A2ALab: Get Account
           Summary action (Apex SOQL over Account + open Opportunities +
@@ -546,6 +571,7 @@ scenarios:
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: >-
           STEP 2 — external delegation: the agent's A2ALab: Ask Remote Agent
           action POSTs through the Named Credential (X-Bridge-Token) and
@@ -555,6 +581,7 @@ scenarios:
       - source: client
         target: claude-rest
         protocol: rest
+        traced: true
         detail: >-
           The bridge resolves claude-rest in config/targets.yaml and forwards
           over the configured protocol — switch this leg to MCP or A2A with a
@@ -562,6 +589,7 @@ scenarios:
       - source: claude-researcher
         target: claude-managed-agents
         protocol: managed-agents-api
+        traced: true
         detail: >-
           Claude (model claude-haiku-4-5) produces the market research in a hosted Managed Agents
           session and does NOT call its ask_agentforce tool back — a
@@ -623,6 +651,7 @@ scenarios:
       - source: claude-scheduler
         target: brief-researcher
         protocol: managed-agents-api
+        traced: true
         detail: >-
           Daily cron: an Anthropic SCHEDULED DEPLOYMENT (the platform's
           native scheduler) fires a managed session with the research
@@ -632,6 +661,7 @@ scenarios:
       - source: brief-researcher
         target: web
         protocol: internal
+        traced: true
         detail: >-
           LONG-RUNNING multi-source research in the managed sandbox:
           repeated web_search / web_fetch calls across news, competitor,
@@ -641,6 +671,7 @@ scenarios:
       - source: brief-worker
         target: brief-researcher
         protocol: managed-agents-api
+        traced: true
         detail: >-
           Delivery: the agent calls its save_account_brief custom tool
           exactly once. The tool surfaces on the event stream and is
@@ -650,6 +681,7 @@ scenarios:
       - source: brief-worker
         target: salesforce-org
         protocol: rest
+        traced: true
         detail: >-
           The worker inserts an A2ALab_Account_Brief__c record — the full
           markdown brief in the long-text Brief__c field, linked to the
@@ -661,6 +693,7 @@ scenarios:
       - source: brief-worker
         target: salesforce-org
         protocol: rest
+        traced: true
         detail: >-
           Awareness: a completed Task (activity) is logged on the Account —
           "Daily account brief available … provided by a Claude managed
@@ -717,18 +750,24 @@ scenarios:
       - source: remote-caller
         target: openai-platform
         protocol: openai-agents-api
+        traced: true
         detail: "The lab sends input to a saved OpenAI agent session (D123)."
       - source: openai-platform
         target: agentforce-client
         protocol: internal
+        traced: true
         detail: "OpenAI requires ask_agentforce; the lab executes the function."
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: "The dedicated twin supplies CRM context and supports explicit Case writes."
       - source: agentforce
         target: salesforce-org
         protocol: apex
+        traced: false
+        why_untraced: >-
+          Apex inside the Salesforce org, which is not a lab seam. The Agentforce reply carries the result.
         detail: >-
           Account reads and explicitly requested Case create/update actions
           run in the agent user's permissions; the update action changes only
@@ -774,23 +813,29 @@ scenarios:
           Tell me what is known about Acme Corp and its open Cases. Do not
           create or update a Case.
     flow:
-      - source: remote-caller
+      - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: "The dedicated twin reads CRM or performs an explicitly requested Case action."
       - source: agentforce
         target: salesforce-org
         protocol: apex
+        traced: false
+        why_untraced: >-
+          Apex inside the Salesforce org, which is not a lab seam. The Agentforce reply carries the result.
         detail: >-
           A2ALabGetAccountSummary reads CRM; A2ALabCreateFollowUpCase and
           A2ALabUpdateCase write Cases only on explicit requests in user mode.
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: "For research, the twin pins bridge target openai-agents-api."
       - source: bridge
         target: openai-platform
         protocol: openai-agents-api
+        traced: true
         detail: "The lab polls the saved OpenAI agent's managed session."
 
   chatgpt-to-agentforce:
@@ -818,6 +863,7 @@ scenarios:
       - source: remote-caller
         target: openai-researcher
         protocol: rest
+        traced: true
         detail: >-
           You (the console) call the OpenAI research agent: REST POST /invoke
           on :8011 locally; hosted mode routes the same face through the
@@ -825,6 +871,7 @@ scenarios:
       - source: openai-researcher
         target: openai-platform
         protocol: internal
+        traced: true
         detail: >-
           The Agents SDK runs the turn on the OpenAI platform — model
           gpt-5-mini (the same model the Foundry researcher runs). The hop records the OpenAI response id as
@@ -833,6 +880,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           Mid-answer the model calls its ask_agentforce function tool. The
           lab executes it host-side against the OPENAI-PAIRED Agentforce
@@ -881,6 +929,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           You talk to the OpenAI-paired Agentforce twin over the GA Agent
           API (session + message). Its "Customer account status" topic owns
@@ -888,6 +937,9 @@ scenarios:
       - source: agentforce
         target: agentforce-apex
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.
         detail: >-
           STEP 1 — internal truth: the agent calls its A2ALab: Get Account
           Summary action (Apex SOQL over Account + open Opportunities +
@@ -895,6 +947,7 @@ scenarios:
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: >-
           STEP 2 — external delegation: the agent's A2ALab: Ask Remote Agent
           (OpenAI) action POSTs through the Named Credential (X-Bridge-Token)
@@ -902,6 +955,7 @@ scenarios:
       - source: client
         target: openai-rest
         protocol: rest
+        traced: true
         detail: >-
           The bridge resolves openai-rest in config/targets.yaml and
           forwards over the configured protocol — switch this leg to MCP or
@@ -909,6 +963,7 @@ scenarios:
       - source: openai-researcher
         target: openai-platform
         protocol: internal
+        traced: true
         detail: >-
           The OpenAI agent (model gpt-5-mini) produces the market research (Agents SDK run,
           response id recorded as platform_ref) and does NOT call its
@@ -977,6 +1032,7 @@ scenarios:
       - source: remote-caller
         target: strands-agentcore
         protocol: agentcore-http
+        traced: true
         detail: >-
           You (the console) invoke the AWS-hosted runtime via boto3
           invoke_agent_runtime — SigV4/IAM only, no public endpoint, no bearer
@@ -985,6 +1041,7 @@ scenarios:
       - source: strands-researcher
         target: strands-platform
         protocol: internal
+        traced: true
         detail: >-
           Inside the container the Strands SDK runs the turn with model
           claude-haiku-4-5 on Amazon Bedrock — reached through the AgentCore
@@ -994,6 +1051,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           Mid-answer the model calls its ask_agentforce function tool, executed
           in-container against the Salesforce Agent API (OAuth client-
@@ -1062,6 +1120,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           You talk to the Strands-paired Agentforce twin over the GA Agent
           API (session + message) — the same twin the forward cell consults
@@ -1070,6 +1129,9 @@ scenarios:
       - source: agentforce
         target: agentforce-apex
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.
         detail: >-
           STEP 1 — internal truth: the agent calls its A2ALab: Get Account
           Summary action (Apex SOQL over Account + open Opportunities +
@@ -1077,6 +1139,7 @@ scenarios:
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: >-
           STEP 2 — external delegation: the agent's A2ALab: Ask Remote
           Agent (Strands) action POSTs through the Named Credential and
@@ -1084,6 +1147,7 @@ scenarios:
       - source: client
         target: strands-agentcore
         protocol: agentcore-http
+        traced: true
         detail: >-
           The bridge resolves strands-agentcore and invokes the AWS runtime via
           boto3 invoke_agent_runtime (SigV4/IAM — no public endpoint, no bearer;
@@ -1093,6 +1157,7 @@ scenarios:
       - source: strands-researcher
         target: strands-platform
         protocol: internal
+        traced: true
         detail: >-
           Inside the container the Strands SDK runs the turn with model
           claude-haiku-4-5 on Amazon Bedrock (bedrock:InvokeModel via the
@@ -1181,6 +1246,7 @@ scenarios:
       - source: remote-caller
         target: langgraph-a2a
         protocol: a2a
+        traced: true
         detail: >-
           You (the console, in hosted mode) drive the LangGraph agent's A2A
           face on the Heroku dyno over fire-then-poll (langgraph-a2a →
@@ -1194,6 +1260,7 @@ scenarios:
       - source: langgraph-researcher
         target: langgraph-platform
         protocol: internal
+        traced: true
         detail: >-
           Inside the dyno the LangGraph graph runs the turn: create_react_agent
           with a Haiku-tier langchain-anthropic brain (claude-haiku-4-5 via
@@ -1201,6 +1268,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           Mid-answer the graph reaches its ask_agentforce tool node, executed
           in-dyno against the Salesforce Agent API (OAuth client-credentials,
@@ -1280,6 +1348,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           You talk to the LangGraph-paired Agentforce twin over the GA Agent
           API (session + message) — the same twin the forward cell consults
@@ -1289,6 +1358,9 @@ scenarios:
       - source: agentforce
         target: agentforce-apex
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.
         detail: >-
           STEP 1 — internal truth: the agent calls its A2ALab: Get Account
           Summary action (Apex SOQL over Account + open Opportunities +
@@ -1296,6 +1368,7 @@ scenarios:
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: >-
           STEP 2 — external delegation: the agent's A2ALab: Ask Remote
           Agent (LangGraph) action POSTs through the Named Credential to the
@@ -1306,6 +1379,7 @@ scenarios:
       - source: client
         target: langgraph-a2a
         protocol: a2a
+        traced: true
         detail: >-
           The bridge resolves langgraph-a2a (→ langgraph-a2a-hosted on Heroku)
           and, seeing that target's bridge_dispatch: submit_poll flag, drives it
@@ -1319,6 +1393,7 @@ scenarios:
       - source: langgraph-researcher
         target: langgraph-platform
         protocol: internal
+        traced: true
         detail: >-
           Inside the dyno the LangGraph graph runs the turn (create_react_agent,
           claude-haiku-4-5) and does NOT call back to Agentforce — the D27 rider
@@ -1373,16 +1448,17 @@ scenarios:
       runs STEP 2 through the bridge — the bounded self-loop, capped by the
       D27 guard). Scale-to-zero economics (personal GCP account): first
       invoke after ~15 idle minutes is a ~34s cold start — warm the runtime from the
-      gear panel before demos. The ADK-interior legs (Gemini calls, the
-      tool's Agent API round trip) run inside the GCP container; their lab
-      trace hops are ephemeral there — platform-side telemetry lands with
-      the WS2 obs source. Preview roughness recorded honestly: the public
+      gear panel before demos. The Gemini calls run inside the GCP
+      container with no lab seam (platform-side telemetry lands with the WS2
+      obs source); the tool's Agent API round trip is recorded from inside the
+      container to the hosted trace store over the GCP→AWS federation (D130). Preview roughness recorded honestly: the public
       agent-card route 404s, so the lab client pins transport http+json
       and builds a minimal card locally.
     flow:
       - source: remote-caller
         target: google-adk-a2a
         protocol: a2a
+        traced: true
         detail: >-
           You (the console) send an A2A message:send to the Agent Engine
           endpoint — IAM-authed (google-adc bearer), HTTP+JSON transport,
@@ -1391,6 +1467,9 @@ scenarios:
       - source: adk-researcher
         target: gemini-2.5-flash-lite
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Gemini runs inside the Vertex AI Agent Engine container, where the lab has no seam. Only request-level Cloud Logging is harvested (Observability section).
         detail: >-
           Inside the container an a2a-sdk executor (mirroring the lab's
           AdapterExecutor lifecycle) runs the ADK Runner; Gemini
@@ -1398,6 +1477,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           Mid-answer the model calls ask_agentforce. The container itself
           performs OAuth + session + message against the Salesforce Agent
@@ -1447,6 +1527,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           You talk to the ADK-paired Agentforce twin over the GA Agent API
           (session + message). Its "Customer account status" topic owns
@@ -1454,6 +1535,9 @@ scenarios:
       - source: agentforce
         target: agentforce-apex
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.
         detail: >-
           STEP 1 — internal truth: the agent calls its A2ALab: Get Account
           Summary action (Apex SOQL over Account + open Opportunities +
@@ -1461,6 +1545,7 @@ scenarios:
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: >-
           STEP 2 — external delegation: the agent's A2ALab: Ask Remote
           Agent (ADK) action POSTs through the Named Credential and tunnel
@@ -1468,6 +1553,7 @@ scenarios:
       - source: client
         target: google-adk-a2a
         protocol: a2a
+        traced: true
         detail: >-
           The bridge resolves adk-a2a and speaks A2A to the Agent Engine
           endpoint — google-adc bearer, HTTP+JSON transport, D27 rider
@@ -1476,6 +1562,9 @@ scenarios:
       - source: adk-researcher
         target: gemini-2.5-flash-lite
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Gemini runs inside the Vertex AI Agent Engine container, where the lab has no seam. Only request-level Cloud Logging is harvested (Observability section).
         detail: >-
           The ADK/Gemini agent produces the market research and does NOT
           call back to Agentforce — the D27 rider directive and the depth
@@ -1527,17 +1616,22 @@ scenarios:
     - source: foundry-client
       target: foundry-rest
       protocol: foundry-api
+      traced: true
       detail: "You call the Foundry project's Responses surface with an agent_reference
         — the platform's own front door (Entra ADC bearer; response id captured as the
         platform-native join key)."
     - source: foundry-researcher
       target: gpt-5-mini
       protocol: internal
+      traced: false
+      why_untraced: >-
+        The prompt agent runs inside Foundry Agent Service, where the lab has no seam. Only the calls into and out of the platform are recorded.
       detail: "The prompt agent runs platform-side (Foundry Agent Service) — the lab
         has no seam inside; the response id is retrievable via the Responses API."
     - source: foundry
       target: agentforce-a2a-shim
       protocol: a2a
+      traced: true
       detail: "Foundry's A2APreviewTool sends message/send (A2A 0.3 dialect) to the
         lab's hosted shim — RemoteA2A connection carries x-lab-token; the shim's
         compat layer translates 0.3 → 1.x. The SEND is platform-interior, but the
@@ -1546,6 +1640,7 @@ scenarios:
     - source: agentforce-a2a-shim
       target: agentforce
       protocol: agentforce-api
+      traced: true
       detail: "The shim proxies to the GA Agent API — OAuth + session + message
         against the Foundry-paired twin (rider-text routing), recorded to the Aurora
         store and merged into this view. How the twin fulfills the request inside
@@ -1582,28 +1677,37 @@ scenarios:
     - source: agentforce-client
       target: agentforce
       protocol: agentforce-api
+      traced: true
       detail: "You talk to the Foundry-paired Agentforce twin over the GA Agent API
         (session + message). Its Customer account status topic owns the whole answer."
     - source: agentforce
       target: agentforce-apex
       protocol: internal
+      traced: false
+      why_untraced: >-
+        Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.
       detail: "The twin's planner runs STEP 1 (Apex account summary from live CRM)
         then STEP 2 (delegate external research) — platform-interior."
     - source: agentforce-apex
       target: bridge
       protocol: rest
+      traced: true
       detail: "The invocable POSTs through the Named Credential and tunnel to the lab
         bridge with target=foundry-a2a — Agentforce outbound is REST-only (D8), so
         the Salesforce leg stays honestly via-bridge."
     - source: client
       target: foundry-a2a
       protocol: a2a
+      traced: true
       detail: "The bridge fans out over platform-native A2A: message/send against
         Foundry Agent Service's incoming endpoint — Entra bearer (azure-ad), v1.0
         card from the version-specific path, D27 rider stamped by the bridge."
     - source: foundry-researcher
       target: gpt-5-mini
       protocol: internal
+      traced: false
+      why_untraced: >-
+        The prompt agent runs inside Foundry Agent Service, where the lab has no seam. Only the calls into and out of the platform are recorded.
       detail: "The prompt agent answers from model knowledge (the rider guard skips
         its own tools) inside Foundry Agent Service — platform-interior."
 
@@ -1639,32 +1743,40 @@ scenarios:
     - a2a
     note: "The D27 rider rides the delegated question, so the Foundry agent answers
       from model knowledge without calling its own tools onward — depth 1, closed
-      chain. The cross-cloud leg's client hop lives only inside the GCP container
-      (ghost here), but BOTH platforms' interiors are harvested: Agent Engine logs
+      chain. The cross-cloud leg's client hop is recorded from inside the GCP
+      container to the hosted trace store (D130), and BOTH platforms' interiors are harvested: Agent Engine logs
       (google-adk obs column) and Foundry's App Insights spans, whose invoke_agent
       records the arrival of this exact call."
     flow:
     - source: remote-caller
       target: google-adk-a2a
       protocol: a2a
+      traced: true
       detail: "You call Agent Engine's platform-native A2A endpoint — Google IAM
         bearer (ADC), pinned HTTP+JSON transport, a2a-version 1.0."
     - source: adk-researcher
       target: gemini-2.5-flash-lite
       protocol: internal
+      traced: false
+      why_untraced: >-
+        Gemini runs inside the Vertex AI Agent Engine container, where the lab has no seam. Only request-level Cloud Logging is harvested (Observability section).
       detail: "The ADK Runner drives Gemini inside the Agent Engine container —
         platform-interior."
-    - source: adk
+    - source: adk-researcher
       target: foundry-a2a
       protocol: a2a
+      traced: true
       detail: "The cross-hyperscaler hop: the GCP container's A2A client calls
         Foundry's incoming A2A endpoint — Entra service-principal bearer, v1.0 card
-        from agentCard/v1.0, D27 rider stamped. Untraced by the lab client-side
-        (the container keeps no durable sink) — but Foundry's App Insights records
-        the arrival as an invoke_agent span (Observability → Microsoft Foundry)."
+        from agentCard/v1.0, D27 rider stamped. The container records this hop to the hosted
+        Aurora trace store (D130), and Foundry's App Insights records the arrival
+        as an invoke_agent span (Observability → Microsoft Foundry)."
     - source: foundry-researcher
       target: gpt-5-mini
       protocol: internal
+      traced: false
+      why_untraced: >-
+        The prompt agent runs inside Foundry Agent Service, where the lab has no seam. Only the calls into and out of the platform are recorded.
       detail: "The Foundry prompt agent answers from model knowledge (the rider
         guard skips its tools) — platform-interior, token usage visible in the
         harvested spans."
@@ -1723,17 +1835,20 @@ scenarios:
     - source: remote-caller
       target: strands-agentcore
       protocol: agentcore-http
+      traced: true
       detail: "You (the console) invoke the AWS-hosted runtime via boto3
         invoke_agent_runtime — SigV4/IAM only, no public endpoint, no bearer token.
         The payload lands on the container's POST /invocations."
     - source: strands-researcher
       target: strands-platform
       protocol: internal
+      traced: true
       detail: "Inside the container the Strands SDK runs the turn on Amazon Bedrock
         via the runtime's IAM role (bedrock:InvokeModel) — platform-interior."
     - source: strands
       target: google-adk-a2a
       protocol: a2a
+      traced: true
       detail: "The cross-hyperscaler hop: the container's A2A client calls Agent
         Engine's native A2A endpoint. Auth is a Google IAM bearer the container
         mints WITHOUT a key — its AWS role federates into a Google service account
@@ -1744,6 +1859,9 @@ scenarios:
     - source: adk-researcher
       target: gemini-2.5-flash-lite
       protocol: internal
+      traced: false
+      why_untraced: >-
+        Gemini runs inside the Vertex AI Agent Engine container, where the lab has no seam. Only request-level Cloud Logging is harvested (Observability section).
       detail: "The ADK Runner drives Gemini inside the Agent Engine container —
         platform-interior; token usage visible in the harvested Cloud Logging spans
         (Observability → Google ADK)."
@@ -1809,22 +1927,26 @@ scenarios:
     - source: remote-caller
       target: strands-agentcore
       protocol: agentcore-http
+      traced: true
       detail: "You invoke the AWS-hosted runtime via boto3 invoke_agent_runtime —
         SigV4/IAM only, same as the direct cell."
     - source: strands-researcher
       target: strands-platform
       protocol: internal
+      traced: true
       detail: "The Strands SDK runs the turn on Amazon Bedrock via the runtime's IAM
         role — platform-interior."
     - source: strands
       target: bridge
       protocol: rest
+      traced: true
       detail: "The container's ask_google_adk_bridge tool POSTs the question to the
         lab bridge (X-Bridge-Token app auth, X-Trace-Id correlation). This is the hop
         the direct route does NOT have — and it is where the payload gets captured."
-    - source: bridge
+    - source: client
       target: google-adk-a2a
       protocol: a2a
+      traced: true
       detail: "The bridge forwards to Agent Engine's native A2A endpoint over its OWN
         GCP federation (a2alab-bridge-task → service account, keyless), pinned
         HTTP+JSON / A2A 1.0, D27 rider stamped. Both this request and its response
@@ -1833,6 +1955,9 @@ scenarios:
     - source: adk-researcher
       target: gemini-2.5-flash-lite
       protocol: internal
+      traced: false
+      why_untraced: >-
+        Gemini runs inside the Vertex AI Agent Engine container, where the lab has no seam. Only request-level Cloud Logging is harvested (Observability section).
       detail: "The ADK Runner drives Gemini inside the Agent Engine container —
         platform-interior, harvested into the google-adk obs column."
     agents:
@@ -1994,6 +2119,7 @@ scenarios:
       - source: operator
         target: a2alab-supply-orchestrator
         protocol: managed-agents-api
+        traced: true
         detail: "The disruption task opens an Anthropic Managed Agents session.
           The agent is a DECLARATIVE control-plane object — name, model, system
           prompt, tool schemas — and its one tool is `custom`, which on this
@@ -2003,22 +2129,28 @@ scenarios:
       - source: a2alab-supply-orchestrator
         target: adk-logistics-a2a
         protocol: a2a
+        traced: true
         detail: "LEG 1 — Logistics BU. Exposure assessment from the Gemini
           agent on Agent Engine. Dispatched concurrently with legs 2 and 3;
           D27 rider at depth 1, lab-trace line stamped."
       - source: a2alab-supply-orchestrator
         target: foundry-commercial-a2a
         protocol: a2a
+        traced: true
         detail: "LEG 2 — Commercial/Legal BU. Contract and penalty position
           from gpt-5-mini on Microsoft Foundry, over its native inbound A2A."
       - source: a2alab-supply-orchestrator
         target: openai-agentcore
         protocol: agentcore-http
+        traced: true
         detail: "LEG 3 — Customer operations BU. Customer comms points from
           the OpenAI agent on Bedrock AgentCore (SigV4)."
       - source: a2alab-supply-orchestrator
         target: operator
         protocol: internal
+        traced: false
+        why_untraced: >-
+          The orchestrator's own synthesis turn inside Managed Agents makes no wire call.
         detail: "Synthesis. The orchestrator receives all three sections plus
           a coverage line and writes one brief. Delivery into Salesforce reuses
           the D16/D17 brief path."
@@ -2133,39 +2265,48 @@ scenarios:
       who-owns-concurrency axis.
     note: >
       Deployed as its own Agent Engine (deploy/adk/deploy_adk.py --role
-      orchestrator). status: coming-soon until a clean live run is recorded —
-      the customer-comms leg calls Bedrock AgentCore, which needs AWS
-      credentials inside a GCP container, and that cross-cloud identity edge
-      (AWS←GCP) is the one direction the lab has not yet wired. Expect that leg
-      to render as "[leg unavailable: openai — ...]" until it is, which is the
-      partial-failure contract doing its job rather than a broken scenario.
+      orchestrator). The customer-comms leg calls Bedrock AgentCore, which is
+      SigV4-only, so the GCP container holds an AWS identity through the
+      GCP→AWS workload-identity federation (D40) — the same federated role now
+      also writes the container's hops to the hosted Aurora trace store, which
+      is why every leg below is drawn from a recorded hop (D130). A leg that
+      fails renders as "[leg unavailable: ...]" — the partial-failure contract
+      doing its job rather than a broken scenario.
     flow:
       - source: remote-caller
         target: adk-orchestrator-a2a
         protocol: a2a
+        traced: true
         detail: "The disruption task arrives at Agent Engine's platform-native
           A2A endpoint. Inside, a SequentialAgent runs a ParallelAgent of three
           business-unit sub-agents, then a synthesiser."
-      - source: adk-orchestrator
+      - source: a2alab-supply-orchestrator-adk
         target: adk-logistics-a2a
         protocol: a2a
+        traced: true
         detail: "LEG 1 — Logistics BU, scheduled concurrently by ParallelAgent.
           Each unit is an LlmAgent with one A2A tool and an output_key."
-      - source: adk-orchestrator
+      - source: a2alab-supply-orchestrator-adk
         target: foundry-commercial-a2a
         protocol: a2a
+        traced: true
         detail: "LEG 2 — Commercial/Legal BU on Azure. Cross-cloud from the GCP
           container, using the Entra service principal (the sanctioned
           service-identity pattern, same as the WS3 capstone)."
-      - source: adk-orchestrator
+      - source: a2alab-supply-orchestrator-adk
         target: openai-agentcore
         protocol: agentcore-http
+        traced: true
         detail: "LEG 3 — Customer operations on AWS. Needs SigV4 from inside a
-          GCP container; until that identity is wired the leg reports as
-          unavailable rather than silently vanishing."
-      - source: adk-orchestrator
+          GCP container, through the GCP→AWS workload-identity federation (D40);
+          if that identity fails the leg reports as unavailable rather than
+          silently vanishing."
+      - source: a2alab-supply-orchestrator-adk
         target: remote-caller
         protocol: a2a
+        traced: false
+        why_untraced: >-
+          This is the response to an earlier hop, not a separate call. Its bytes are in that hop's response pane.
         detail: "The synthesiser reads the three state keys and writes one
           brief, reporting any unit that did not answer as an explicit gap."
     agents:
@@ -2303,6 +2444,7 @@ scenarios:
       - source: agentforce-client
         target: agentforce
         protocol: agentforce-api
+        traced: true
         detail: >-
           You talk to the Agentforce Supply Orchestrator over the GA Agent API
           (session + message). Its orchestrator topic owns the whole answer and
@@ -2311,6 +2453,9 @@ scenarios:
       - source: agentforce
         target: agentforce-apex
         protocol: internal
+        traced: false
+        why_untraced: >-
+          Runs inside Salesforce (planner to Apex action). The lab's first seam on this side is the Apex callout to the bridge.
         detail: >-
           DELEGATED path: the agent calls its A2ALab: Fan Out action ONCE. Apex
           posts to the bridge at target `fanout:supplier-disruption` — a single
@@ -2318,6 +2463,7 @@ scenarios:
       - source: agentforce-apex
         target: bridge
         protocol: rest
+        traced: true
         detail: >-
           The callout crosses the Named Credential + tunnel to the lab bridge.
           The bridge recognises the `fanout:` verb, stamps the D27 rider, and
@@ -2326,6 +2472,7 @@ scenarios:
       - source: agentforce-orchestrator-via-bridge
         target: adk-logistics-a2a
         protocol: a2a
+        traced: true
         detail: >-
           LEG 1 — Logistics BU on Agent Engine (Gemini). Dispatched CONCURRENTLY
           with legs 2 and 3 by the bridge; each leg is its own Hop under this
@@ -2333,18 +2480,23 @@ scenarios:
       - source: agentforce-orchestrator-via-bridge
         target: foundry-commercial-a2a
         protocol: a2a
+        traced: true
         detail: >-
           LEG 2 — Commercial/Legal BU on Microsoft Foundry, over its native
           inbound A2A.
       - source: agentforce-orchestrator-via-bridge
         target: openai-agentcore
         protocol: agentcore-http
+        traced: true
         detail: >-
           LEG 3 — Customer operations BU on the OpenAI agent on Bedrock
           AgentCore (SigV4).
       - source: bridge
         target: agentforce
         protocol: rest
+        traced: false
+        why_untraced: >-
+          This is the response to an earlier hop, not a separate call. Its bytes are in that hop's response pane.
         detail: >-
           The bridge returns the three rendered sections plus a coverage line in
           one response. The orchestrator synthesises the brief on-platform,
