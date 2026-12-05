@@ -488,7 +488,9 @@ class AgentsApiClient(RemoteAgentClient):
         if lock.locked():
             raise RemoteAgentError("managed session already has an active turn")
         async with lock:
-            row = self.ledger.reserve(*key, self.agent_id, self.config_hash, req.trace_id, req.message)
+            row = self.ledger.reserve(
+                *key, self.agent_id, self.config_hash, req.trace_id, req.message
+            )
             lease = self.ledger.claim(*key, self.timeout)
             try:
                 # The console→OpenAI exchanges are recorded at the wire by the
@@ -607,7 +609,10 @@ class AgentsApiClient(RemoteAgentClient):
                         raise RemoteAgentError("managed required action lacks turn/call ID")
                     call_key = (turn_id, call_id)
                     last_sent = submitted_calls.get(call_key)
-                    if last_sent is not None and time.monotonic() - last_sent < TOOL_RESULT_RESEND_AFTER_S:
+                    if (
+                        last_sent is not None
+                        and time.monotonic() - last_sent < TOOL_RESULT_RESEND_AFTER_S
+                    ):
                         continue
                     if last_sent is None and len(submitted_calls) >= 4:
                         raise RemoteAgentError("managed tool-call limit exceeded")
@@ -699,9 +704,7 @@ class AgentsApiClient(RemoteAgentClient):
                 hop.platform_ref = sid
                 await sessions.events.create(sid, events=[{"type": "agent.session.input.cancel"}])
                 session = _dict(await sessions.retrieve(sid))
-                turns = [
-                    t async for t in sessions.turns.list(sid, limit=1, order="desc")
-                ]
+                turns = [t async for t in sessions.turns.list(sid, limit=1, order="desc")]
                 turn_status = _dict(turns[0]).get("status") if turns else None
                 confirmed = session.get("status") == "cancelled" or turn_status == "cancelled"
                 hop.response_payload = {

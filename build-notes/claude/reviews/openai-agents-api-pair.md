@@ -1,4 +1,4 @@
-**Verdict: REQUEST CHANGES**
+**Verdict: PASS**
 
 # openai-agents-api-pair — Claude critique (round 0)
 
@@ -399,3 +399,88 @@ and only for `UserInfo.getUserId()`.
 3. R1-3: an Apex test for the share path and one for the permission-failure
    case. The Apex test run requires operator approval, because it runs in the
    production org.
+
+## Round 2
+
+I reviewed Codex's response at `74b27c2` (code, tests and plan) and `4ef9b91` (the
+scoped Apex deploy and test record), plus the response table in
+`build-notes/codex/reviews/openai-agents-api-pair.md`. I checked them against
+R1-1–R1-3, the round-1 nits, D123 and D124. I did not start the console, deploy,
+touch credentials or run live experiments. Round 1's first line was
+`REQUEST CHANGES`. It is now `PASS`, for the reasons below.
+
+### Evidence rerun
+
+- `uv run pytest -q` (proxy and `ANTHROPIC_BASE_URL` unset): **1254 passed,
+  5 skipped, 6 deselected**. Codex reported the same numbers. Round 1 had 1250;
+  the 4 new client tests account for the difference.
+- My R1-1 probe, `build-notes/claude/probes/openai_agents_api_pending_action.py`,
+  now prints **`OK ok submits 1`**. In round 1 it printed FAIL.
+- `ruff check` on `src/platforms/openai/` and the client test: clean.
+  `ruff format --check` is **not** clean on `agents_api_client.py` (3 hunks).
+  See the nits.
+- Apex: I read `/private/tmp/ws35-apex-tests.json` myself. Outcome `Passed`,
+  10 ran, 10 passing, 0 failing, 0 skipped, across
+  `A2ALabCreateFollowUpCaseTest` and `A2ALabUpdateCaseTest`. That includes
+  `sharesOnlyNewlyCreatedQueueCaseWithRequester`,
+  `reportsFailedShareForCreatedCase` and `rejectsUpdateByUserWithoutCaseAccess`.
+  `plan/03-results.md` reports the same 10/10. It also says correctly that the
+  deploy command reported 0 tests, so the separate `sf apex run test` result is
+  the test evidence.
+- Honesty checks, by hand, limited to the claims this response changed:
+  - `config/workstream_status.yaml` has WS35 at `in-progress` (2026-12-04), no
+    `completed` date. That matches the new ⏳ item 7 and the round-1 review note
+    in `plan/07-workstreams.md`. `test_console.py` was updated to match; the test
+    was not loosened.
+  - `plan/02-matrix.md` Path C now has both cells. The forward cell is `native`,
+    which matches `targets.yaml` `openai-agents-api` `status: native`. The
+    reverse cell is `via-bridge`, which is honest because it goes Apex → bridge.
+    The 23.9 s and 46.8 s figures match `plan/03-results.md` §WS35. The matrix
+    inventory adds both ids and the count goes from 42 to 44. Both are pinned in
+    `test_matrix_inventory.py`.
+  - `plan/03-results.md` now says that no live cancel, pending-action lifetime
+    or dashboard deep link was measured, and that the Python patch is local
+    until a hosted smoke. Every live claim is backed or disclaimed.
+
+### Findings
+
+| Finding | Round 2 state | Evidence |
+|---|---|---|
+| R1-1 pending action recounted | ✅ **Fixed** | `agents_api_client.py:596-650`: `submitted_calls` is keyed by `(turn_id, call_id)`. The 4-call cap counts distinct IDs only. The same ID is resent only after `TOOL_RESULT_RESEND_AFTER_S` = 5 s, with the persisted idempotency key. `test_pending_action_is_counted_and_submitted_once_per_ask` covers 7 polls, 1 submission and 0 cancels. `test_distinct_tool_call_limit_still_cancels` shows the cap still holds. The probe prints OK. |
+| R1-2 cancel and truncation untested; readback discarded | ✅ **Fixed** (live cancel honestly unmeasured) | `_cancel` (`:688-717`) now records a `cancel readback` Hop with session status, latest turn status and `confirmed`, and marks the Hop `pending` when the cancel is not confirmed. `test_deadline_cancels_and_records_readback` and `test_tool_result_is_capped_with_explicit_marker` pin both behaviours. Live cancel is disclaimed in `plan/03-results.md` and WS35 item 7. |
+| R1-3 D124 permission and share coverage | ✅ **Fixed and org-tested** | Share failures now come back as `SHARE_ERROR` while `isSuccess` stays true. Exceptions are caught; failures are no longer silently dropped. Three new Apex tests cover a single manual Edit share for the requester on the supplied ID only, a failed share, and a Minimum Access user denied with the Case unchanged. All pass 10/10 in the lab org. |
+| Nits (imports, newline, double reserve, Path C rows, open probes) | ✅ Closed | Imports merged. Trailing newline restored. `reserve` now runs once and its row is passed in. Path C rows added. Pending-action lifetime and deep links are recorded as unverified. |
+
+### Remaining nits (non-blocking, none gate PASS)
+
+1. **`ruff format` drift.** The response table says "Ruff … pass", but only
+   `ruff check` passes. `ruff format --check src/platforms/openai/agents_api_client.py`
+   would rewrite 3 hunks, all on lines this response added (`:491`, `:610`,
+   `:706`). The pre-response file was formatted. Run `uv run ruff format` on that
+   file before commit. 22 other files in the repo also drift, but that predates
+   this batch.
+2. **`AMBIGUOUS_CASE` (round-1 R1-3 sub-point) was not answered.** CaseNumber
+   is an org-unique auto-number, so the branch in `A2ALabUpdateCase.cls:97` is
+   defensive. Add a one-line comment saying so, or drop the branch.
+3. **The `SHARE_ERROR` mapping in `execute()` is tested only through the
+   `@TestVisible` helper.** No test checks that a created Case with a failed
+   share returns `isSuccess=true`, `errorType='SHARE_ERROR'` and its
+   `caseNumber`. Also check that the twin's instructions do not read a non-null
+   `errorType` as "no Case was created". The new description says "failure or
+   follow-up access warning". Keep the agent prompt consistent with it.
+4. **The resend of the same ID is bounded only by the deadline, with no count
+   limit.** At 5 s spacing and a 75 s budget that is at most ~15 resends. That
+   is acceptable. If a later live probe shows provider idempotent replay never
+   re-delivers, a count limit would be cheap.
+
+### What still has to happen (operator stations, not review blockers)
+
+- The Python response is **not deployed**. The hosted bridge and console still
+  run the 2026-12-01 build. A full image rebuild and hosted smoke of both
+  directions are needed before WS35 item 7 goes ✅ and WS35 returns to
+  `complete`. This is the operator's `deployed` step.
+- A live cancel readback and a pending-action lifetime measurement stay open, as
+  recorded. Both are honest as written.
+
+PASS. All three round-1 findings are fixed, my own evidence reruns green, and the
+Apex run in the lab org covers the D124 permission and share cases.
