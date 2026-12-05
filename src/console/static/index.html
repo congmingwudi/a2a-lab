@@ -11140,7 +11140,7 @@ function landingPlatformListHtml() {
 }
 
 function landingHtml() {
-  const live = scenarios.filter(s => s.status === "live");
+  const live = groupedScenarios().flatMap(g => g.scenarios).filter(s => s.status === "live");
   return `
   <div class="landing">
     <section class="hero" style="max-width:none">
