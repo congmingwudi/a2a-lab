@@ -258,3 +258,144 @@ create it", and that "saved-agent updates apply only to new sessions". So:
 3. F2–F4 and F6–F8 folded into the plan text.
 
 F9–F15 can ride as implementation notes.
+
+
+## Round 1
+
+Reviewed the WS35 build at `cb08cc5` plus its follow-ups on this branch (HEAD
+`3eed8be`, which includes the D130 wire-trace hooks in the client). I checked it
+against D123 items 1–8, the D124 amendment, and my round-0 findings F1–F15. I did
+not start the console, deploy anything, touch credentials, or run live
+experiments. Hosted and live claims below are taken from the implementer notes
+and `plan/03-results.md`, not re-measured.
+
+### Evidence rerun
+
+- `uv run pytest -q`: **1250 passed, 5 skipped, 6 deselected** (50.6 s), exit 0.
+- Focused tests: `tests/unit/test_openai_agents_api_client.py`,
+  `test_openai_agents_source.py` and `test_flow_trace_declarations.py`
+  give **210 passed**. Ruff is clean on both new modules.
+- `scripts/export_insights.py` regenerated `plan/08-insights.md` with **no diff**,
+  so the round-0 export-drift nit is closed. I restored the file anyway.
+- New probe:
+  `build-notes/claude/probes/openai_agents_api_pending_action.py`. It reproduces
+  R1-1 and **currently prints FAIL**.
+- Honesty checks, done by hand and limited to the claims this batch changed:
+  - Insight `sdk-vs-managed-agent-ownership`. It moved from hypothesis to
+    observed. That is allowed: D123 lets it move once both directions are
+    measured, and both are (`plan/03-results.md` §WS35). It names the
+    gpt-6-astra model difference as a second variable (D123 item 7). The
+    harvest numbers (10 sessions / 140 events / 44 spans) match
+    `plan/03-results.md`, `plan/02-matrix.md:156` and the console copy at
+    `index.html:4109`.
+  - `config/workstream_status.yaml` has WS35 `complete` (2026-12-01). That is
+    consistent with the six ✅ lines in `plan/07-workstreams.md`.
+  - `plan/09-deployment-map.md` has the forward and reverse edges and the 75 s
+    budget.
+
+### D123 / D124 conformance (verified in code)
+
+| Ruling | State | Where |
+|---|---|---|
+| 1 SDK via `client.beta.agents`, no hand-rolled REST | ✅ | `agents_api_client.py:465-476` |
+| 2 No new tables; spans → `obs_events` `otel.*` via shared `parse_spans` | ✅ | `openai_agents_source.py:13,161-178` |
+| 3a Idempotency-Key persisted before send (create + input.message + tool_result) | ✅ | `:165,231,277,568,589,641` |
+| 3b Cancel = `agent.session.input.cancel` + readback | ⚠ readback discarded, untested (R1-2) | `:684-690` |
+| 3c Retrieve-and-poll, not stream | ✅ | `:598-678` |
+| 3d 4 MiB cap + marker | ✅ code, untested (R1-2) | `:733-737` |
+| 3e Config-hash pin, no reuse across change | ✅ tested | `:162-163,351-352` |
+| 4 Own protocol, registry branch, `options.timeout`, not in `modes.hosted` | ✅ | `registry.py:137`, `targets.yaml:157-164` |
+| 5 Dedicated runtime key + read-only harvest key; `a2a_lab_openai` `used_by` + insight | ✅ | `deploy_*:79`, `identity_preflight.py:77`, insights |
+| 6 + D124 Twin: `{{env:…}}` run-as user, Case create/update | ✅ bundle; ⚠ D124 validation gaps (R1-3) | `.agent:9`, `A2ALabUpdateCase.cls` |
+| 7 Model difference named | ✅ | `scenarios.yaml:721,785`, insight |
+| 8 `status` unchanged + `coverage`; 404 → `deleted`, rows kept | ✅ tested | `base.py:25`, source tests |
+
+F1 and F5, the round-0 blockers, are resolved as D123 ruled. The F7 org-literal
+follow-up already exists as WS item 24 (D88).
+
+### Blocking
+
+**R1-1. A required action that is still pending is counted again on every poll,
+so a slow provider trips the 4-call limit and the turn is cancelled.**
+`_ask_locked` (`agents_api_client.py:599-643`) retrieves the session every 0.5 s.
+On each pass it walks `required_actions`, increments `calls` and resubmits the
+tool result, even when it has already submitted that `(turn_id, call_id)` and
+the provider simply has not cleared it yet. The ledger replay stops the
+*Agentforce* call from running twice, but not the counter.
+
+My probe holds one action pending for about 3 s (6 polls) after its result is
+submitted. The result: 4 resubmits, then `RemoteAgentError: managed tool-call
+limit exceeded`, then `_cancel`. The live runs passed because OpenAI cleared
+the action within a poll or two. A slower clearance on a cold reverse turn,
+which already sits at 46.8 s of the ~85–90 s action budget, would turn a
+correct answer into a cancelled turn.
+
+Fix: count distinct `(turn_id, call_id)` and do not resubmit within the same
+`ask` an ID you have already submitted, unless it is still pending after a
+backoff. Resending with the same IDs is allowed (functions guide, F2) but it
+should not happen every 500 ms. Add a regression test. The probe should
+print `OK` once this is fixed.
+
+### Requested (D123/D124 said "confirmed" or "validate"; nothing pins it)
+
+**R1-2. Cancel and truncation have no tests, and the cancel readback is thrown
+away.**
+- D123 item 3 says cancellation is "confirmed by a session readback".
+  `_cancel` (`:684-690`) does a `retrieve` but ignores the result, and it
+  swallows every exception.
+- The implementer table still lists "cancel readback" under *evidence still
+  needed*. No cancel run appears in `plan/03-results.md`.
+
+Please do three things:
+1. Record the readback status in a trace event or a log, e.g.
+   `turn.cancelled` vs. still running.
+2. Add unit tests for the deadline → cancel path and for the >4 MiB truncation
+   marker.
+3. Either record one live cancel readback, or say plainly in WS35 /
+   `plan/03-results.md` that cancel is not yet exercised live. Item 1 is
+   currently ✅ while including "cancellation".
+
+**R1-3. D124's validation consequence is only partly covered, and the new
+`without sharing` path has no test.**
+- D124 asks to validate create and update "including permission and
+  ambiguous-target failures".
+- `A2ALabUpdateCaseTest` covers NOT_FOUND, validation, duplicate and bulk.
+  It has no test for a user without access. A `System.runAs` user lacking
+  Case edit should get `QUERY_ERROR`/`NOT_FOUND`/`DML_ERROR`, not success.
+- `AMBIGUOUS_CASE` is untested. If CaseNumber is unique, say so and drop the
+  branch or note it as defensive.
+- `CreatedCaseAccessSharer` (`A2ALabCreateFollowUpCase.cls`) is a
+  `without sharing` escalation added to a production-org class. It has no test
+  in `A2ALabCreateFollowUpCaseTest`, which this batch did not change. Its
+  `Database.insert(shares, false)` also drops failures silently.
+
+Please add:
+1. A test that a queue-reassigned Case gets exactly one Manual Edit share,
+   for the requester only, and only on the Cases just created.
+2. Surfacing a failed share in the response, or at least a debug log.
+
+The scoping itself looks right: only `createdIds` from the user-mode insert,
+and only for `UserInfo.getUserId()`.
+
+### Nits (non-blocking)
+
+- `agents_api_client.py:467-469`: two separate `from openai import …` lines.
+  Merge them.
+- `A2ALabCreateFollowUpCase.cls` lost its trailing newline.
+- D123 lists two prerequisite probes: how long a pending required action
+  lives, and whether the dashboard deep links resolve. Neither is recorded.
+  Record them under WS35, or carry them as an open line.
+- `plan/02-matrix.md` mentions the Agents API pair only in the findings
+  ledger, not in Path C's cell table. Add a row (`openai-agents-api` · native)
+  so the matrix shows the cell that `targets.yaml` declares.
+- `SessionLedger.reserve` is called twice per `ask` (`:492` and `:524`). It is
+  harmless, but the second call exists only to re-read the row. Use a plain read.
+
+### What flips this to PASS
+
+1. R1-1 fixed, with a regression test (the probe prints OK).
+2. R1-2: cancel and truncation tests; the readback is recorded; the live-cancel
+   claim is made honest.
+3. R1-3: an Apex test for the share path and one for the permission-failure
+   case. The Apex test run requires operator approval, because it runs in the
+   production org.
