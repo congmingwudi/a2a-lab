@@ -274,6 +274,61 @@ client is connected; that's the point of D23). setup_obs_analyst.py sets
 it explicitly; symptom if it regresses: session idle `requires_action` on
 `agent.mcp_tool_use` events, `evaluated_permission: "ask"`.
 
+**Connecting an MCP client to the obs store (D131).** One API Gateway, two
+routes, chosen by what the client can authenticate with. The base URL is `url`
+in `.a2alab/obs_mcp.json` (`https://<api-id>.execute-api.us-east-1.amazonaws.com`).
+
+| Client | URL | Auth | Runs as | Tools |
+|---|---|---|---|---|
+| Hosted analyst (Managed Agents vault), Claude Desktop, ChatGPT desktop custom MCP, any client that sends a static header | base URL (POST `/`; any path but `/web/mcp`) | `Authorization: Bearer <A2ALAB_OBS_MCP_TOKEN>` | `lab_reader` (+ `lab_writer` for `save_brief` and trace hops) | full set, incl. `save_brief` |
+| ChatGPT **web** connector (or any OAuth-only client) | `<base>/web/mcp`, exactly | OAuth 2.1, no token to paste | `lab_web_reader` (five tables, `SELECT` only) | `query_obs_store` only |
+
+*Bearer route.* The token is `token` in `.a2alab/obs_mcp.json` (= `A2ALAB_OBS_MCP_TOKEN`
+in `.env`). It is a full credential: it can write briefs, so give it only to clients you
+would trust with `save_brief`. For a client that takes a header field, set the URL to the
+**root** (do not append `/web/mcp`: that route ignores the static token and returns 401)
+and the header to `Authorization` = `Bearer <token>`. For a stdio-only client:
+
+```json
+{
+  "mcpServers": {
+    "a2a-lab-obs": {
+      "command": "npx",
+      "args": ["mcp-remote", "https://<api-id>.execute-api.us-east-1.amazonaws.com/",
+               "--header", "Authorization: Bearer <A2ALAB_OBS_MCP_TOKEN>"]
+    }
+  }
+}
+```
+
+*OAuth route (ChatGPT web).* Settings → Connectors → add a custom MCP server. URL
+`<base>/web/mcp`, authentication **OAuth**. Leave client ID, secret and scopes empty:
+ChatGPT discovers everything. It reads the protected-resource metadata, then the console's
+`/.well-known/oauth-authorization-server` (issuer `A2ALAB_OBS_OAUTH_ISSUER`), and
+identifies itself by its published client-ID metadata document with a signed
+`private_key_jwt` assertion, so no client is registered with us. Continue opens the
+console's lab sign-in page. Sign in as a lab user (`identity.authenticate`, e.g. `ana`),
+and ChatGPT receives a 10-minute `obs:read` access token plus a rotating 7-day refresh
+token. Codes and refresh tokens live in the one console task's memory, so **a console
+redeploy or task restart signs every web connector out**: reconnect from ChatGPT's
+connector settings. ChatGPT's probe of `/.well-known/openid-configuration` gets a 401;
+this is harmless (OAuth AS metadata is the document that counts).
+
+*What config the server side needs* (set once, then shipped by the deploy scripts):
+`A2ALAB_OBS_OAUTH_SECRET` (≥32 chars, shared HS256 key, in the console runtime secret
+and the Lambda env), `A2ALAB_OBS_OAUTH_ISSUER` (the console's public origin),
+`A2ALAB_OBS_OAUTH_RESOURCE` (`<base>/web/mcp`, exactly the URL the client uses, and the
+token audience), and `A2ALAB_OBS_WEB_PG_SECRET_ARN` (printed by
+`scripts/setup_obs_web_reader.py`). `deploy/obs/expose_mcp.sh --code` puts the four on the
+Lambda; `deploy/console/deploy_console.sh` (full build) puts the first three on the console.
+If any are missing, `/web/mcp` answers 503 rather than falling back to `lab_reader`.
+
+*Proving the web role's boundary.* Postgres rejects a write with read-only on (SQLState
+25006) **and** with read-only off (`set transaction read write` → `permission denied for
+table …`, 42501). A session can always switch read-only off; the privileges are the
+boundary, and the read-only setting is a second layer. That was verified 2026-12-05
+against the live role, and ChatGPT's own `has_table_privilege` audit matched it.
+
 **Data 360 (M10 / WS19):** the Aurora Postgres zero-copy connector replaces the
 DynamoDB one — needs the cluster endpoint reachable from the Data 360 egress IPs
 and the `lab_reader` user scoped to the `lab` schema. Connection is **live in

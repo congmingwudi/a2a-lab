@@ -5983,3 +5983,10 @@ the SELECT/WITH prefix check only fails fast. Verified live: `current_user` is
 `lab_web_reader`, the five tables answer, the other six objects return `permission
 denied`, and `information_schema` shows five tables. The analyst's bearer route still
 reads as `lab_reader`.
+
+*Boundary test (same day).* As `lab_web_reader`, `set transaction read write` succeeds,
+and Postgres cannot stop it, but a following `delete from lab.obs_briefs where false` fails
+with `permission denied` (42501). So the grants stop writes even with read-only off. The
+role holds no write, CREATE, SECURITY DEFINER or role-membership path. A ChatGPT audit
+scored the settable GUC as a FAIL, which is the setting doing what Postgres allows, not a
+write path. Client configuration for both routes is in plan/04-runbooks.md §8.
