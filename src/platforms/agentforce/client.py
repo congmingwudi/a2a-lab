@@ -123,9 +123,7 @@ class AgentforceClient(RemoteAgentClient):
                 client_id=auth["client_id"],
                 client_secret=auth["client_secret"],
                 agent_id=auth["agent_id"],
-                memory_customer_binding=bool(
-                    (target.options or {}).get("memory_customer_binding")
-                ),
+                memory_customer_binding=bool((target.options or {}).get("memory_customer_binding")),
             )
         return cls.from_env()
 

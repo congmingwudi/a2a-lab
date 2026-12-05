@@ -166,7 +166,9 @@ def recall_block(context: str) -> str:
     )
 
 
-def parse_candidate(text: str, *, role: str, source: str, trace_id: str) -> tuple[str, Candidate | None, str | None]:
+def parse_candidate(
+    text: str, *, role: str, source: str, trace_id: str
+) -> tuple[str, Candidate | None, str | None]:
     """Strip one candidate block and return visible answer, candidate, error."""
     match = _BLOCK.search(text or "")
     if not match:
@@ -190,16 +192,20 @@ def parse_candidate(text: str, *, role: str, source: str, trace_id: str) -> tupl
         if not cleaned:
             return visible, None, f"candidate '{key}' contains only reserved labels"
         values[key] = cleaned
-    digest = hashlib.sha256(
-        f"{trace_id}\0{role}\0{values['observation']}".encode()
-    ).hexdigest()[:16]
-    return visible, Candidate(
-        observation_id=f"obs-{digest}",
-        role=role,
-        source=source,
-        seed_trace=trace_id,
-        **values,
-    ), None
+    digest = hashlib.sha256(f"{trace_id}\0{role}\0{values['observation']}".encode()).hexdigest()[
+        :16
+    ]
+    return (
+        visible,
+        Candidate(
+            observation_id=f"obs-{digest}",
+            role=role,
+            source=source,
+            seed_trace=trace_id,
+            **values,
+        ),
+        None,
+    )
 
 
 class CaseMemory:

@@ -268,9 +268,14 @@ class FanOutResult:
             status = self.memory.render()
             if status:
                 coverage += f"\n{status}"
-            if self.memory.mode == "recall" and self.memory.context and self.memory.reader in (
-                "coordinator",
-                "both",
+            if (
+                self.memory.mode == "recall"
+                and self.memory.context
+                and self.memory.reader
+                in (
+                    "coordinator",
+                    "both",
+                )
             ):
                 from orchestration.memory import recall_block
 
