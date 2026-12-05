@@ -50,6 +50,11 @@ Same table shape as Paths A/B with `openai-*` targets; OpenAI has no A2A —
 our wrapper serves it (still recorded `native` for the *serving* since we
 host the agent, with a note that the platform itself lacks A2A).
 
+| Cell | Status | How |
+|---|---|---|
+| OpenAI Agents API → Agentforce (Agent API) | **native** | Saved OpenAI agent requests the lab-hosted `ask_agentforce` function; the lab calls the Agentforce Agent API with the dedicated twin. Hosted forward run measured 23.9 s (WS35, 2026-12-01) |
+| Agentforce → OpenAI Agents API | **via-bridge** | Agentforce Apex action → bridge → native `openai-agents-api` client and saved managed session. Hosted reverse run measured 46.8 s (WS35, 2026-12-01) |
+
 ## Cross-cloud — Google ADK ↔ Microsoft Foundry (WS3 capstone)
 
 The lab's only cell with **no Agentforce in it**, and its only native×native

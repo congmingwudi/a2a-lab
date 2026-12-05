@@ -3369,3 +3369,9 @@ run collected **10 sessions, 140 events, and 44 OTLP spans** with history,
 usage, and trace coverage all `complete` and zero source errors. Aurora
 readback found 10 stored sessions, all with usage and events; one sampled
 session had 20 events, including eight OTLP spans.
+
+**2026-12-04 cross-review limit:** the 2026-12-01 runs did not exercise a live
+turn cancellation or establish how long a provider required action can remain
+pending. A local probe later found that repeated pending polls could trip the
+four-call limit; the response patch and its tests are local until deployed and
+smoked. Dashboard deep-link behavior was not verified in the recorded runs.

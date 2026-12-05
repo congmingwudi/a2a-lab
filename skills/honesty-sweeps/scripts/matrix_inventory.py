@@ -13,6 +13,7 @@ PLAN = ROOT / "plan/02-matrix.md"
 TABLE_SECTIONS = {
     "Path A — Agentforce → Claude": "path-a",
     "Path B — Claude → Agentforce": "path-b",
+    "Path C — Agentforce ↔ OpenAI (M9)": "path-c",
     "Local loopback cells (protocol plumbing proof, no external platforms)": "loopback",
     "Cross-cloud — Google ADK ↔ Microsoft Foundry (WS3 capstone)": "cross-cloud",
 }

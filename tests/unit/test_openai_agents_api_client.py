@@ -10,6 +10,212 @@ from interop.models import AgentRequest
 from platforms.openai.agents_api_client import AgentsApiClient, SessionLedger, _answer
 
 
+@pytest.mark.asyncio
+async def test_pending_action_is_counted_and_submitted_once_per_ask(tmp_path, monkeypatch):
+    from platforms.openai import agents_api_client as mod
+
+    class Page:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def __aiter__(self):
+            async def rows():
+                for row in self.rows:
+                    yield row
+
+            return rows()
+
+    class Sessions:
+        def __init__(self):
+            self.events = self
+            self.turns = self
+            self.items = self
+            self.polls = 0
+            self.submissions = 0
+            self.cancellations = 0
+
+        async def create(self, *args, **kwargs):
+            events = kwargs.get("events") or []
+            if events and events[0]["type"] == "agent.session.input.tool_result":
+                self.submissions += 1
+            if events and events[0]["type"] == "agent.session.input.cancel":
+                self.cancellations += 1
+            return {"id": "session-1"}
+
+        async def retrieve(self, sid, **kwargs):
+            self.polls += 1
+            if self.polls <= 6:
+                return {
+                    "id": sid,
+                    "status": "running",
+                    "required_actions": [
+                        {"type": "function_call", "name": "ask_agentforce", "turn_id": "t1",
+                         "call_id": "c1", "arguments": '{"question":"CRM?"}'},
+                    ],
+                }
+            return {"id": sid, "status": "idle", "required_actions": []}
+
+        def list(self, sid, **kwargs):
+            if kwargs.get("limit") == 10:
+                return Page([{"id": "t1", "status": "completed"}])
+            return Page([{"type": "message", "role": "assistant", "turn_id": "t1",
+                          "content": "answer"}])
+
+    sessions = Sessions()
+    sdk = type("SDK", (), {"beta": type("Beta", (), {
+        "agents": type("Agents", (), {"sessions": sessions})(),
+    })()})()
+
+    async def fake_tool(self, req, action, deadline):
+        return {"success": True, "output": "CRM facts"}
+
+    monkeypatch.setattr(mod.AgentsApiClient, "_run_tool", fake_tool)
+    client = AgentsApiClient(agent_id="agent", config_hash="hash", timeout=10,
+                             ledger=SessionLedger(tmp_path / "sessions.db"), sdk=sdk)
+    response = await client.ask(AgentRequest("question", trace_id="t-pending"))
+    assert response.text == "answer"
+    assert sessions.polls == 7
+    assert sessions.submissions == 1
+    assert sessions.cancellations == 0
+
+
+@pytest.mark.asyncio
+async def test_deadline_cancels_and_records_readback(tmp_path, monkeypatch):
+    import json
+    import os
+
+    from interop import trace as trace_mod
+
+    class Page:
+        def __aiter__(self):
+            async def rows():
+                yield {"id": "turn-1", "status": "cancelled"}
+
+            return rows()
+
+    class Sessions:
+        def __init__(self):
+            self.events = self
+            self.turns = self
+            self.cancelled = False
+
+        async def create(self, *args, **kwargs):
+            if kwargs.get("events"):
+                assert kwargs["events"][0]["type"] == "agent.session.input.cancel"
+                self.cancelled = True
+            return {"id": "session-1"}
+
+        async def retrieve(self, sid, **kwargs):
+            return {"id": sid, "status": "idle" if self.cancelled else "running",
+                    "required_actions": []}
+
+        def list(self, *args, **kwargs):
+            return Page()
+
+    sessions = Sessions()
+    sdk = type("SDK", (), {"beta": type("Beta", (), {
+        "agents": type("Agents", (), {"sessions": sessions})(),
+    })()})()
+    client = AgentsApiClient(agent_id="agent", config_hash="hash", timeout=0.05,
+                             ledger=SessionLedger(tmp_path / "sessions.db"), sdk=sdk)
+    with pytest.raises(Exception, match="deadline"):
+        await client.ask(AgentRequest("question", trace_id="t-cancel"))
+    assert sessions.cancelled
+    trace_dir = Path(os.environ[trace_mod.TRACE_DIR_ENV])
+    events = [json.loads(line) for f in trace_dir.glob("*.jsonl")
+              for line in f.read_text().splitlines()]
+    confirmation = [e for e in events if e["trace_id"] == "t-cancel"
+                    and e["transport_detail"] == "cancel readback"]
+    assert len(confirmation) == 1
+    assert confirmation[0]["response_payload_raw"]["turn_status"] == "cancelled"
+    assert confirmation[0]["response_payload_raw"]["confirmed"] is True
+
+
+@pytest.mark.asyncio
+async def test_tool_result_is_capped_with_explicit_marker(tmp_path, monkeypatch):
+    from interop.models import AgentResponse
+    from platforms.openai import agents_api_client as mod
+    from platforms.agentforce import client as agentforce_mod
+
+    class FakeAgentforce:
+        def __init__(self, **kwargs):
+            pass
+
+        async def ask(self, request):
+            return AgentResponse(text="x" * 300)
+
+        async def aclose(self):
+            pass
+
+    for key in ("SF_MY_DOMAIN", "SF_CLIENT_ID_OPENAI", "SF_CLIENT_SECRET_OPENAI",
+                "SF_OPENAI_AGENTS_API_AGENT_ID"):
+        monkeypatch.setenv(key, "test")
+    monkeypatch.setattr(agentforce_mod, "AgentforceClient", FakeAgentforce)
+    monkeypatch.setattr(mod, "MAX_TOOL_OUTPUT_BYTES", 200)
+    client = AgentsApiClient(agent_id="agent", config_hash="hash",
+                             ledger=SessionLedger(tmp_path / "sessions.db"), sdk=object())
+    result = await client._run_tool(AgentRequest("question"),
+                                    {"name": "ask_agentforce",
+                                     "arguments": {"question": "CRM?"}},
+                                    deadline=mod.time.monotonic() + 10)
+    assert result["success"] is True
+    assert result["output"].endswith("[truncated by lab]")
+    assert len(result["output"].encode()) <= 200
+
+
+@pytest.mark.asyncio
+async def test_distinct_tool_call_limit_still_cancels(tmp_path, monkeypatch):
+    from platforms.openai import agents_api_client as mod
+
+    class Page:
+        def __aiter__(self):
+            async def rows():
+                yield {"id": "turn-1", "status": "cancelled"}
+
+            return rows()
+
+    class Sessions:
+        def __init__(self):
+            self.events = self
+            self.turns = self
+            self.submissions = 0
+            self.cancelled = False
+
+        async def create(self, *args, **kwargs):
+            events = kwargs.get("events") or []
+            if events and events[0]["type"] == "agent.session.input.tool_result":
+                self.submissions += 1
+            if events and events[0]["type"] == "agent.session.input.cancel":
+                self.cancelled = True
+            return {"id": "session-1"}
+
+        async def retrieve(self, sid, **kwargs):
+            return {"id": sid, "status": "running", "required_actions": [
+                {"type": "function_call", "name": "ask_agentforce", "turn_id": "turn-1",
+                 "call_id": f"call-{i}", "arguments": '{"question":"CRM?"}'}
+                for i in range(5)
+            ]}
+
+        def list(self, *args, **kwargs):
+            return Page()
+
+    sessions = Sessions()
+    sdk = type("SDK", (), {"beta": type("Beta", (), {
+        "agents": type("Agents", (), {"sessions": sessions})(),
+    })()})()
+
+    async def fake_tool(self, req, action, deadline):
+        return {"success": True, "output": "CRM facts"}
+
+    monkeypatch.setattr(mod.AgentsApiClient, "_run_tool", fake_tool)
+    client = AgentsApiClient(agent_id="agent", config_hash="hash", timeout=10,
+                             ledger=SessionLedger(tmp_path / "sessions.db"), sdk=sdk)
+    with pytest.raises(Exception, match="tool-call limit"):
+        await client.ask(AgentRequest("question", trace_id="t-distinct"))
+    assert sessions.submissions == 4
+    assert sessions.cancelled
+
+
 def test_ledger_persists_submission_before_send(tmp_path):
     ledger = SessionLedger(tmp_path / "sessions.db")
     key = ("owner", "scenario", "conversation")

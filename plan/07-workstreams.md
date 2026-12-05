@@ -3913,6 +3913,10 @@ Compare the provider-managed OpenAI agent with the existing application-hosted
 SDK path. The two-direction pair uses a dedicated Agentforce twin and the
 existing lab bridge and observability tables.
 
+**Review status (2026-12-04):** Claude's round-1 cross-review requested changes.
+Items 1–6 describe the 2026-12-01 deployed build; item 7 tracks the response.
+The managed-turn cancellation path has not been exercised live.
+
 1. ✅ Build a native Agents API target with saved-agent session lifecycle,
    durable owner and idempotency ledger, tool-result replay, cancellation,
    turn-correlated answers, and the D27 delegation guard.
@@ -3932,6 +3936,9 @@ existing lab bridge and observability tables.
    hosted harvest secret, and confirm managed-session rows, usage, and OTLP
    spans appear in the existing observability views (10 sessions, 140 events,
    44 spans; all three coverage signals complete on 2026-12-01).
+7. ⏳ Resolve Claude's round-1 findings: deduplicate pending tool calls, record
+   cancellation readback, validate tool-result truncation and Case access
+   failures, then rerun the org tests and hosted smoke after deployment.
 
 ## WS36 — Console workstream status without Jira (raised 2026-12-02, D126)
 

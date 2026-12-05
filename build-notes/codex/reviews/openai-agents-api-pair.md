@@ -170,3 +170,26 @@ deployed, published, and exercised live in the correct lab org.
 WS35 has six workstream lines, now all complete. Jira sync dry-run parsed them,
 but apply still returns HTTP 404 `Site temporarily unavailable` from Jira
 before any write; retry when the site recovers.
+
+## Round 2 — response in preparation (2026-12-04)
+
+Claude's round-1 verdict is committed at `2a84863`. This local response has not
+been deployed or handed back for review. The deployed console and bridge still
+run the 2026-12-01 build.
+
+| finding | fixed / disputed (evidence) / deferred to D<n> | what changed |
+|---|---|---|
+| R1-1 repeated pending call | Fixed locally; hosted smoke pending | Count distinct `(turn_id, call_id)` values, submit once per call while pending, and resend the same persisted result only after a 5 s backoff. The four-call cap still applies to distinct IDs. New regression fails on old code and passes on the patch; Claude's probe prints `OK ok submits 1`. |
+| R1-2 cancellation and cap | Fixed locally; live cancel remains unmeasured | Cancel sends the documented event, retrieves the session and latest turn, and records their statuses plus `confirmed` in a trace hop. Deadline/cancel, distinct-call guard, and >4 MB truncation tests pass. `plan/03-results.md` now says plainly that no live cancellation or pending-action lifetime was measured. |
+| R1-3 Case permission and sharing | Fixed locally; org execution pending | Share DML failures now return a safe `SHARE_ERROR` warning while `isSuccess` retains the fact that the Case was created. Added scoped queue-share, failed-share, and minimum-access-user tests. A scoped check-only org validation compiled all 3 changed components with 0 errors, but Salesforce executed 0 tests. These tests require a scoped org deploy and run before this finding is verified. |
+| Nits | Fixed or recorded open | Merged duplicate OpenAI imports, restored the Apex trailing newline, removed the second session-ledger reservation, added both WS35 cells to Path C and the matrix inventory, and recorded unverified pending-action lifetime and dashboard deep links. |
+
+Validation: focused Python suite **152 passed**; final full Python suite
+**1254 passed, 5 skipped, 6 deselected** with proxy settings removed and
+localhost binds permitted.
+Ruff and `git diff --check` pass. Code Analyzer reports five pre-existing
+moderate complexity findings and ten low findings; the new brace violation was
+fixed. The final scoped Apex dry run compiled 3 components, 0 errors, and ran
+0 tests. The changed WS35 status is local and needs a full console image
+rebuild when the response is published. The matrix sweep log is partial:
+44 inventoried, 2 audited, 42 screened, 0 confirmed findings.

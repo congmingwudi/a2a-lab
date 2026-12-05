@@ -83,4 +83,41 @@ private class A2ALabUpdateCaseTest {
         Assert.areEqual(records.size(), [SELECT COUNT() FROM Case WHERE AccountId = :account.Id
             AND Priority = 'High'], 'All Cases were updated');
     }
+
+    @IsTest
+    static void rejectsUpdateByUserWithoutCaseAccess() {
+        Profile minimum = [SELECT Id FROM Profile
+            WHERE Name = 'Minimum Access - Salesforce' LIMIT 1];
+        String suffix = String.valueOf(System.now().getTime());
+        User restricted = new User(
+            Alias = 'a2arstr', Email = 'a2alab-restricted@example.invalid',
+            EmailEncodingKey = 'UTF-8', LastName = 'Restricted',
+            LanguageLocaleKey = 'en_US', LocaleSidKey = 'en_US',
+            TimeZoneSidKey = 'America/Los_Angeles', ProfileId = minimum.Id,
+            Username = 'a2alab-restricted-' + suffix + '@example.invalid',
+            CommunityNickname = 'a2arstr' + suffix
+        );
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert restricted;
+        }
+        Case original = createCase();
+        A2ALabUpdateCase.Request request = new A2ALabUpdateCase.Request();
+        request.caseId = String.valueOf(original.Id);
+        request.priority = 'High';
+
+        A2ALabUpdateCase.Response result;
+        System.runAs(restricted) {
+            Test.startTest();
+            result = A2ALabUpdateCase.execute(
+                new List<A2ALabUpdateCase.Request>{request})[0];
+            Test.stopTest();
+        }
+
+        Assert.isFalse(result.isSuccess, 'User without Case access cannot update');
+        Assert.isTrue(new Set<String>{'QUERY_ERROR', 'NOT_FOUND', 'DML_ERROR'}
+            .contains(result.errorType), 'Failure is explicitly classified');
+        Case unchanged = [SELECT Priority FROM Case WHERE Id = :original.Id];
+        Assert.areEqual('Medium', unchanged.Priority,
+            'Denied update preserves the original Case');
+    }
 }

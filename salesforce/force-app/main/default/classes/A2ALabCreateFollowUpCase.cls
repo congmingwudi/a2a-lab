@@ -47,10 +47,10 @@ public with sharing class A2ALabCreateFollowUpCase {
         @InvocableVariable(label='Case Id' description='Salesforce record id of the created Case')
         public String caseId;
 
-        @InvocableVariable(label='Error Message' description='Safe explanation when no Case was created')
+        @InvocableVariable(label='Error Message' description='Safe failure or follow-up access warning')
         public String errorMessage;
 
-        @InvocableVariable(label='Error Type' description='Stable diagnostic category for a failed request')
+        @InvocableVariable(label='Error Type' description='Stable failure or follow-up access category')
         public String errorType;
     }
 
@@ -157,20 +157,30 @@ public with sharing class A2ALabCreateFollowUpCase {
             // Case assignment rules may move a new Case to a queue immediately.
             // Preserve access for the user who explicitly requested this Case so
             // a later user-mode update remains subject to record sharing.
-            new CreatedCaseAccessSharer().share(createdIds, UserInfo.getUserId());
+            Map<Id, String> shareFailures = shareCreatedCases(createdIds, UserInfo.getUserId());
             for (Case created : new CreatedCaseNumberReader().read(createdIds)) {
                 Response res = responses[responseIndexById.get(created.Id)];
                 res.caseNumber = created.CaseNumber;
-                res.errorMessage = null;
-                res.errorType = null;
+                if (shareFailures.containsKey(created.Id)) {
+                    // The Case exists, so isSuccess stays true. Do not imply a
+                    // follow-up update is possible when the access share failed.
+                    res.errorType = 'SHARE_ERROR';
+                    res.errorMessage = shareFailures.get(created.Id);
+                }
             }
         }
         return responses;
     }
 
+    @TestVisible
+    private static Map<Id, String> shareCreatedCases(Set<Id> createdIds, Id requesterId) {
+        return new CreatedCaseAccessSharer().share(createdIds, requesterId);
+    }
+
     private without sharing class CreatedCaseAccessSharer {
         @SuppressWarnings('PMD.ApexCRUDViolation')
-        private void share(Set<Id> createdIds, Id requesterId) {
+        private Map<Id, String> share(Set<Id> createdIds, Id requesterId) {
+            Map<Id, String> failures = new Map<Id, String>();
             List<CaseShare> shares = new List<CaseShare>();
             for (Case created : [SELECT Id, OwnerId FROM Case WHERE Id IN :createdIds]) {
                 if (created.OwnerId != requesterId) {
@@ -183,8 +193,22 @@ public with sharing class A2ALabCreateFollowUpCase {
                 }
             }
             if (!shares.isEmpty()) {
-                Database.insert(shares, false);
+                try {
+                    Database.SaveResult[] results = Database.insert(shares, false);
+                    for (Integer i = 0; i < results.size(); i++) {
+                        if (!results[i].isSuccess()) {
+                            failures.put(shares[i].CaseId,
+                                'Case was created, but follow-up edit access could not be granted.');
+                        }
+                    }
+                } catch (DmlException e) {
+                    for (CaseShare share : shares) {
+                        failures.put(share.CaseId,
+                            'Case was created, but follow-up edit access could not be granted.');
+                    }
+                }
             }
+            return failures;
         }
     }
 

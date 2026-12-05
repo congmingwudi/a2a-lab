@@ -71,6 +71,66 @@ private class A2ALabCreateFollowUpCaseTest {
         }
     }
 
+    @IsTest
+    static void sharesOnlyNewlyCreatedQueueCaseWithRequester() {
+        Group queue = new Group(Name = 'A2ALab Case Share Test',
+            DeveloperName = 'A2ALab_Case_Share_Test', Type = 'Queue');
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert queue;
+            insert new QueueSobject(QueueId = queue.Id, SobjectType = 'Case');
+        }
+        Account account = A2ALabTestDataFactory.caseAutomationBypassAccount(
+            'A2ALab Queue Share Customer');
+        List<Case> records = A2ALabTestDataFactory.cases(2, account.Id, 'Queue share');
+        for (Case record : records) {
+            record.OwnerId = queue.Id;
+        }
+        update records;
+
+        Test.startTest();
+        Map<Id, String> failures = A2ALabCreateFollowUpCase.shareCreatedCases(
+            new Set<Id>{ records[0].Id }, UserInfo.getUserId());
+        Test.stopTest();
+
+        Assert.isTrue(failures.isEmpty(), 'Authorized requester gets edit access');
+        Set<Id> caseIds = new Set<Id>{ records[0].Id, records[1].Id };
+        List<CaseShare> shares = [
+            SELECT CaseId, UserOrGroupId, CaseAccessLevel, RowCause
+            FROM CaseShare
+            WHERE CaseId IN :caseIds
+                AND RowCause = 'Manual'
+        ];
+        Assert.areEqual(1, shares.size(), 'Only the supplied Case gets a manual share');
+        Assert.areEqual(records[0].Id, shares[0].CaseId, 'Share is limited to the created ID');
+        Assert.areEqual(UserInfo.getUserId(), shares[0].UserOrGroupId,
+            'Only the requester gets the share');
+        Assert.areEqual('Edit', shares[0].CaseAccessLevel, 'Requester gets edit access');
+    }
+
+    @IsTest
+    static void reportsFailedShareForCreatedCase() {
+        Group queue = new Group(Name = 'A2ALab Failed Share Test',
+            DeveloperName = 'A2ALab_Failed_Share_Test', Type = 'Queue');
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            insert queue;
+            insert new QueueSobject(QueueId = queue.Id, SobjectType = 'Case');
+        }
+        Account account = A2ALabTestDataFactory.caseAutomationBypassAccount(
+            'A2ALab Failed Share Customer');
+        Case record = A2ALabTestDataFactory.cases(1, account.Id, 'Failed share')[0];
+        record.OwnerId = queue.Id;
+        update record;
+
+        Test.startTest();
+        Map<Id, String> failures = A2ALabCreateFollowUpCase.shareCreatedCases(
+            new Set<Id>{ record.Id }, account.Id);
+        Test.stopTest();
+
+        Assert.isTrue(failures.containsKey(record.Id), 'A non-User grantee is rejected');
+        Assert.isTrue(failures.get(record.Id).contains('Case was created'),
+            'The warning preserves the successful Case creation outcome');
+    }
+
     private static A2ALabCreateFollowUpCase.Request requestFor(String accountName) {
         A2ALabCreateFollowUpCase.Request request = new A2ALabCreateFollowUpCase.Request();
         request.accountName = accountName;

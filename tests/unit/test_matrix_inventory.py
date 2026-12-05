@@ -17,10 +17,12 @@ def test_current_matrix_inventory_has_stable_unique_ids():
     root = Path(__file__).resolve().parents[2]
     records = matrix_inventory.inventory(root / "plan/02-matrix.md")
     ids = [record["id"] for record in records]
-    assert len(ids) == len(set(ids)) == 42
+    assert len(ids) == len(set(ids)) == 44
     assert "matrix:path-b:a2a" in ids
     assert "note:path-b-backend" in ids
     assert "note:path-c-wrapper" in ids
+    assert "matrix:path-c:openai-agents-api-agentforce-agent-api" in ids
+    assert "matrix:path-c:agentforce-openai-agents-api" in ids
     assert "ledger:16:7" in ids
     assert "ledger:16:recipe" in ids
     assert any(item.startswith("declined:") for item in ids)

@@ -100,8 +100,8 @@ def test_project_is_high_level_and_dated(tmp_path, monkeypatch):
     assert data["counts"]["complete"] > 0
     assert all("items" not in workstream for workstream in data["workstreams"])
     ws35 = next(w for w in data["workstreams"] if w["ws"] == "WS35")
-    assert ws35["state"] == "complete"
-    assert ws35["completed"] == "2026-12-01"
+    assert ws35["state"] == "in-progress"
+    assert ws35["completed"] == ""
     by_ws = {w["ws"]: w for w in data["workstreams"]}
     assert by_ws["WS23"]["state"] == "complete"
     assert by_ws["WS3"]["completed"] == "2026-07-23"

@@ -23,6 +23,7 @@ from interop.models import AgentRequest, AgentResponse, new_trace_id
 from interop.trace import Hop
 
 MAX_TOOL_OUTPUT_BYTES = 4_000_000
+TOOL_RESULT_RESEND_AFTER_S = 5.0
 
 # The client is cached per target and shared across concurrent console runs, so
 # the trace a wire exchange belongs to rides a contextvar (snapshotted per
@@ -464,9 +465,7 @@ class AgentsApiClient(RemoteAgentClient):
 
     def _client(self):
         if self._sdk is None:
-            from openai import AsyncOpenAI
-
-            from openai import DefaultAsyncHttpxClient
+            from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 
             self._sdk = AsyncOpenAI(
                 api_key=os.environ["OPENAI_AGENTS_API_KEY"],
@@ -489,7 +488,7 @@ class AgentsApiClient(RemoteAgentClient):
         if lock.locked():
             raise RemoteAgentError("managed session already has an active turn")
         async with lock:
-            self.ledger.reserve(*key, self.agent_id, self.config_hash, req.trace_id, req.message)
+            row = self.ledger.reserve(*key, self.agent_id, self.config_hash, req.trace_id, req.message)
             lease = self.ledger.claim(*key, self.timeout)
             try:
                 # The console→OpenAI exchanges are recorded at the wire by the
@@ -505,13 +504,15 @@ class AgentsApiClient(RemoteAgentClient):
                     }
                 )
                 try:
-                    return await self._ask_locked(req, key)
+                    return await self._ask_locked(req, key, row)
                 finally:
                     _WIRE.reset(token)
             finally:
                 self.ledger.release(*key, lease)
 
-    async def _ask_locked(self, req: AgentRequest, key: tuple[str, str, str]) -> AgentResponse:
+    async def _ask_locked(
+        self, req: AgentRequest, key: tuple[str, str, str], row: dict[str, Any]
+    ) -> AgentResponse:
         deadline = time.monotonic() + self.timeout
 
         def remaining() -> float:
@@ -521,7 +522,6 @@ class AgentsApiClient(RemoteAgentClient):
             return left
 
         owner, scenario, conversation = key
-        row = self.ledger.reserve(*key, self.agent_id, self.config_hash, req.trace_id, req.message)
         sessions = self._client().beta.agents.sessions
         sid = row["session_id"]
         previous_turn_id = row.get("last_turn_id")
@@ -569,7 +569,7 @@ class AgentsApiClient(RemoteAgentClient):
                         timeout=remaining(),
                     )
                 except asyncio.CancelledError:
-                    await self._cancel(sid)
+                    await self._cancel(sid, req.trace_id)
                     raise
                 self.ledger.mark_sent(*key)
         else:
@@ -593,7 +593,7 @@ class AgentsApiClient(RemoteAgentClient):
             if not sid:
                 raise RemoteAgentError("Agents API create returned no session ID")
             self.ledger.bind_session(*key, sid)
-        calls = 0
+        submitted_calls: dict[tuple[str, str], float] = {}
         try:
             while time.monotonic() < deadline:
                 session = _dict(await sessions.retrieve(sid, timeout=remaining()))
@@ -602,12 +602,15 @@ class AgentsApiClient(RemoteAgentClient):
                     action = _dict(action)
                     if action.get("type") != "function_call":
                         raise RemoteAgentError("unsupported managed required action")
-                    calls += 1
-                    if calls > 4:
-                        raise RemoteAgentError("managed tool-call limit exceeded")
                     turn_id, call_id = action.get("turn_id"), action.get("call_id")
                     if not turn_id or not call_id:
                         raise RemoteAgentError("managed required action lacks turn/call ID")
+                    call_key = (turn_id, call_id)
+                    last_sent = submitted_calls.get(call_key)
+                    if last_sent is not None and time.monotonic() - last_sent < TOOL_RESULT_RESEND_AFTER_S:
+                        continue
+                    if last_sent is None and len(submitted_calls) >= 4:
+                        raise RemoteAgentError("managed tool-call limit exceeded")
                     saved = self.ledger.tool_result(sid, turn_id, call_id)
                     if saved is None:
                         # The function runs HERE, on the lab host — record it,
@@ -641,6 +644,7 @@ class AgentsApiClient(RemoteAgentClient):
                         idempotency_key=idem,
                         timeout=remaining(),
                     )
+                    submitted_calls[call_key] = time.monotonic()
                 if session.get("status") == "idle":
                     turns = [
                         t
@@ -678,14 +682,35 @@ class AgentsApiClient(RemoteAgentClient):
                 await asyncio.sleep(min(0.5, max(0, deadline - time.monotonic())))
             raise RemoteAgentError("managed turn exceeded target deadline")
         except (asyncio.CancelledError, RemoteAgentError):
-            await self._cancel(sid)
+            await self._cancel(sid, req.trace_id)
             raise
 
-    async def _cancel(self, sid: str) -> None:
+    async def _cancel(self, sid: str, trace_id: str) -> None:
         sessions = self._client().beta.agents.sessions
         try:
-            await sessions.events.create(sid, events=[{"type": "agent.session.input.cancel"}])
-            await sessions.retrieve(sid)  # readback: disconnect is not cancellation
+            with Hop(
+                trace_id,
+                source="lab-client",
+                target="openai-platform",
+                protocol="openai-agents-api",
+                transport_detail="cancel readback",
+                request_payload={"session_id": sid},
+            ) as hop:
+                hop.platform_ref = sid
+                await sessions.events.create(sid, events=[{"type": "agent.session.input.cancel"}])
+                session = _dict(await sessions.retrieve(sid))
+                turns = [
+                    t async for t in sessions.turns.list(sid, limit=1, order="desc")
+                ]
+                turn_status = _dict(turns[0]).get("status") if turns else None
+                confirmed = session.get("status") == "cancelled" or turn_status == "cancelled"
+                hop.response_payload = {
+                    "session_status": session.get("status"),
+                    "turn_status": turn_status,
+                    "confirmed": confirmed,
+                }
+                if not confirmed:
+                    hop.event.status = "pending"
         except Exception:  # noqa: BLE001 - retain original failure; ledger still holds ID
             pass
 
