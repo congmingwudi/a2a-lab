@@ -3913,11 +3913,11 @@ Compare the provider-managed OpenAI agent with the existing application-hosted
 SDK path. The two-direction pair uses a dedicated Agentforce twin and the
 existing lab bridge and observability tables.
 
-**Review status (2026-12-04):** Claude passed the round-2 response. Items 1–6
-describe the 2026-12-01 deployed build; item 7 remains open until the Python
-client and status changes are rebuilt and smoked hosted. The scoped Apex fix
-is deployed and its two test classes passed 10/10. Managed-turn cancellation
-has not been exercised live.
+**Status (2026-12-04):** Complete and deployed. Claude passed the round-2
+response. The scoped Apex fix passed 10/10 org tests. Full bridge and console
+rebuilds and hosted read-only runs passed in both directions; deployment and
+trace evidence is in `plan/03-results.md`. Managed-turn cancellation and
+required-action lifetime have not been exercised live.
 
 1. ✅ Build a native Agents API target with saved-agent session lifecycle,
    durable owner and idempotency ledger, tool-result replay, cancellation,
@@ -3938,10 +3938,10 @@ has not been exercised live.
    hosted harvest secret, and confirm managed-session rows, usage, and OTLP
    spans appear in the existing observability views (10 sessions, 140 events,
    44 spans; all three coverage signals complete on 2026-12-01).
-7. ⏳ Publish Claude's passing round-2 response: the pending-call and cancel
-   fixes pass local tests, and the Case access fix passed 10/10 org tests.
-   Full bridge and console image rebuilds plus hosted forward/reverse smoke
-   remain before this line and WS35 can close.
+7. ✅ Publish Claude's passing round-2 response: pending-call and cancel fixes
+   passed local tests, the Case access fix passed 10/10 org tests, full bridge
+   and console images were rebuilt, and hosted forward/reverse read-only runs
+   and trace readback passed on 2026-12-04.
 
 ## WS36 — Console workstream status without Jira (raised 2026-12-02, D126)
 

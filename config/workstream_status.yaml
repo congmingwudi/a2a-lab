@@ -43,7 +43,7 @@ workstreams:
   WS32: {status: delivered, updated: 2026-12-02}
   WS33: {status: delivered, updated: 2026-12-02}
   WS34: {status: complete, updated: 2026-12-02, completed: 2026-11-15}  # closed: d637d14
-  WS35: {status: in-progress, updated: 2026-12-04}
+  WS35: {status: complete, updated: 2026-12-04, completed: 2026-12-04}
   WS36: {status: complete, updated: 2026-12-02, completed: 2026-12-02}
   WS37: {status: complete, updated: 2026-12-02, completed: 2026-12-02}
   WS38: {status: complete, updated: 2026-12-03, completed: 2026-12-03}

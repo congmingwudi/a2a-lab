@@ -198,3 +198,21 @@ rebuild when the response is published. The matrix sweep log is partial:
 Salesforce deployment ID: `0AfKB00000Dljjf0AB`. The separate Apex test run
 reported 10 passed, 0 failed, 0 skipped; no coverage percentage was returned.
 No live managed-session cancel or hosted Python smoke was run in this response.
+
+## Round 2 — hosted deployment (2026-12-04)
+
+Claude's round-2 verdict was PASS. The operator-approved rollout rebuilt and
+deployed the bridge (`a2alab-bridge:27`) and console (`a2alab-console:189`) from
+this branch. Both ECS services reached `PRIMARY COMPLETED`, 1/1 running, and
+HTTP 200 health. Hosted `/api/scenarios` showed both WS35 cards live, with
+three forward and four reverse prompts.
+
+Read-only hosted `/api/run` smoke passed in both directions. Forward account
+lookup returned HTTP 200, `ok=true` in 30.2 s, with Agentforce/Acme attribution,
+a trace ID, and no Case write claim. Reverse account plus research returned HTTP
+200, `ok=true` in 47.3 s, with CRM and external attribution, a trace ID, and no
+Case write claim. Hosted trace readback returned HTTP 200 for both: forward
+eight hops, zero errors, one tool-result POST; reverse three hops, zero errors.
+CloudWatch scans over the rollout window found no error/exception/failed/
+traceback markers in 96 bridge and 103 console log lines. The live cancel path,
+provider required-action lifetime, and dashboard deep links remain unmeasured.

@@ -3370,12 +3370,24 @@ usage, and trace coverage all `complete` and zero source errors. Aurora
 readback found 10 stored sessions, all with usage and events; one sampled
 session had 20 events, including eight OTLP spans.
 
-**2026-12-04 cross-review limit:** the 2026-12-01 runs did not exercise a live
-turn cancellation or establish how long a provider required action can remain
-pending. A local probe later found that repeated pending polls could trip the
-four-call limit. The Python response patch and its tests remain local until a
-hosted bridge/console rollout and smoke. The scoped Apex Case-share fix was
-deployed to the lab org on 2026-12-04; an explicit run of
+**2026-12-04 round-2 rollout:** Claude passed the response. Full image rebuilds
+deployed bridge task definition `a2alab-bridge:27` and console task definition
+`a2alab-console:189`; both ECS services reached `PRIMARY COMPLETED` at 1/1
+running tasks and returned HTTP 200 health. Hosted `/api/scenarios` returned
+both cards as live with three forward and four reverse prompts. A fresh
+read-only OpenAI → Agentforce account lookup returned HTTP 200 and `ok=true`
+in 30.2 s, with Agentforce and Acme attribution and a trace ID. A fresh
+read-only Agentforce → OpenAI account/research run returned HTTP 200 and
+`ok=true` in 47.3 s, with CRM and external research attribution and a trace
+ID. Neither answer claimed a Case write. Hosted trace readback returned HTTP
+200 for both runs: forward had eight hops, zero errors and one tool-result
+POST; reverse had three hops and zero errors. CloudWatch bridge (96 lines)
+and console (103 lines) scans over the rollout window found no error,
+exception, failed, or traceback markers. The pending-call regression and
+cancel readback passed local tests; no live turn cancellation or provider
+required-action lifetime was measured.
+
+The scoped Apex Case-share fix was deployed to the lab org on 2026-12-04; an explicit run of
 `A2ALabCreateFollowUpCaseTest` and `A2ALabUpdateCaseTest` passed **10/10**
 tests, including queue-share, failed-share, and minimum-access denial cases.
 Salesforce's deploy command reported zero tests despite `RunSpecifiedTests`,
