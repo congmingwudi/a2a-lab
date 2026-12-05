@@ -46,5 +46,5 @@ workstreams:
   WS35: {status: in-progress, updated: 2026-12-04}
   WS36: {status: complete, updated: 2026-12-02, completed: 2026-12-02}
   WS37: {status: complete, updated: 2026-12-02, completed: 2026-12-02}
-  WS38: {status: in-progress, updated: 2026-12-02}
+  WS38: {status: complete, updated: 2026-12-03, completed: 2026-12-03}
   WS39: {status: in-progress, updated: 2026-12-03}

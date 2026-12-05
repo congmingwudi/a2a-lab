@@ -3983,28 +3983,32 @@ board history remain archival examples; neither is in the active delivery path.
 
 ## WS38 — Verifiable Codex honesty sweeps (raised 2026-12-02, D128)
 
-**Status.** In progress. The sweep claim corrections from 2026-12-02 shipped
-separately; this workstream repairs how the Codex sweeps inventory, verify,
-count and log evidence. Settled handoff batch: `honesty-sweeps-b1`.
+**Status.** Complete 2026-12-03. The sweep claim corrections from 2026-12-02
+shipped separately; this workstream repaired how the Codex sweeps inventory,
+verify, count and log evidence. Claude passed round 4 cross-review of
+`honesty-sweeps-b1` at `cb20199`. The new 42-ID matrix run is explicitly partial
+(5 primary-evidence audits, 37 screens); no hosted deployment or org write was
+required for this local tooling batch (D128). The status register change awaits
+the next full console image rebuild to appear on the hosted Project page.
 
-1. ⏳ Give each of the four Codex modes stable claim IDs and per-claim evidence
+1. ✅ Give each of the four Codex modes stable claim IDs and per-claim evidence
    depth; count screened and primary-evidence-audited claims separately. Make
    architecture inventory exclude headings/wrapped fragments and check for
    missing components across L6, targets and diagrams.
-2. ⏳ Require an independent refuter with a finding-specific cited verdict
+2. ✅ Require an independent refuter with a finding-specific cited verdict
    before a discrepancy is confirmed; keep unavailable or uncertain reviews
    in `pending_refutation` and document the handoff path.
-3. ⏳ Validate log completeness, unique inventory coverage, mode-specific
+3. ✅ Validate log completeness, unique inventory coverage, mode-specific
    counts, pending findings and supersession in `log_run.py`; keep the old
    December logs as legacy records.
-4. ⏳ Disambiguate leading done markers and later operator-action prose in the
+4. ✅ Disambiguate leading done markers and later operator-action prose in the
    historical local workstream parser. Preserve genuinely pending actions and
    test the WS19 row plus open/closed counterexamples; make no Jira calls.
-5. ⏳ Reconcile an applicable complete workstream log with architecture status
+5. ✅ Reconcile an applicable complete workstream log with architecture status
    at the same source revision, recording a rationale without equating item
    drift to high-level status drift. Require explicit counting methods for
    numerical corrections.
-6. ⏳ Run focused and full tests, the Codex reviewer probes and synthetic
+6. ✅ Run focused and full tests, the Codex reviewer probes and synthetic
    harness, and a fresh matrix sweep under the new schema. Record partial
    coverage honestly and submit implementation evidence for Claude cross-review.
 

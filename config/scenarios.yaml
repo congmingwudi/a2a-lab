@@ -20,10 +20,10 @@
 # pair. `upcoming` groups render as collapsed placeholders tied to the
 # roadmap workstreams (plan/07-workstreams.md) until their scenarios land.
 groups:
-  - id: claude-agentforce
-    title: "Claude - Agentforce"
   - id: openai-agentforce
     title: "OpenAI - Agentforce"
+  - id: claude-agentforce
+    title: "Claude - Agentforce"
   - id: adk-agentforce
     title: "Google ADK - Agentforce"
   - id: foundry-agentforce

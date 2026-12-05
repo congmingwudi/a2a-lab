@@ -594,7 +594,18 @@ export function start(THREE, E, WORLD) {
     const chip = $('#tour .ev'); chip.className = 'ev ' + (closing ? '' : s.chip || ''); chip.textContent = closing ? '' : CHIP[s.chip] || '';
     $('#tour h3').textContent = closing ? 'Now watch it really happen' : s.t;
     $('#tour p').textContent = closing ? (flow.close || '') : s.x;
-    $('#tour .go').style.display = closing ? '' : 'none';
+    const handoffs = $('#tour .handoffs');
+    handoffs.replaceChildren();
+    handoffs.classList.toggle('open', closing && !!flow.handoffs?.length);
+    if (closing && flow.handoffs?.length) {
+      flow.handoffs.forEach((item) => {
+        const button = document.createElement('button');
+        button.textContent = item.label;
+        button.addEventListener('click', () => handoff({ handoff: item }));
+        handoffs.append(button);
+      });
+    }
+    $('#tour .go').style.display = closing && !flow.handoffs?.length ? '' : 'none';
     $('#tour .go').textContent = flow.handoff?.scenario ? 'Run the experiment ›' : 'Open the architecture level ›';
     $('#tour .row .prev').disabled = flowStep === 0; $('#tour .row .next').textContent = closing ? 'Done' : 'Next ›';
     if (closing) { applyFocus(); return; }
