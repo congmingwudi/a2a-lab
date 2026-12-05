@@ -3373,5 +3373,11 @@ session had 20 events, including eight OTLP spans.
 **2026-12-04 cross-review limit:** the 2026-12-01 runs did not exercise a live
 turn cancellation or establish how long a provider required action can remain
 pending. A local probe later found that repeated pending polls could trip the
-four-call limit; the response patch and its tests are local until deployed and
-smoked. Dashboard deep-link behavior was not verified in the recorded runs.
+four-call limit. The Python response patch and its tests remain local until a
+hosted bridge/console rollout and smoke. The scoped Apex Case-share fix was
+deployed to the lab org on 2026-12-04; an explicit run of
+`A2ALabCreateFollowUpCaseTest` and `A2ALabUpdateCaseTest` passed **10/10**
+tests, including queue-share, failed-share, and minimum-access denial cases.
+Salesforce's deploy command reported zero tests despite `RunSpecifiedTests`,
+so the separate `sf apex run test` result is the test evidence. Dashboard
+deep-link behavior was not verified in the recorded runs.
