@@ -32,7 +32,8 @@ cp src/observability/pg.py src/observability/store.py "$DIST/mcp/observability/"
 # cloud_auth: observability.pg builds its Data API client through
 # cloud_auth.aws_session() (D130 — federation-aware for the Agent Engine
 # containers; the ordinary boto3 chain here, where no role ARN is set).
-cp src/interop/trace.py src/interop/secret_env.py src/interop/cloud_auth.py "$DIST/mcp/interop/"
+cp src/interop/trace.py src/interop/secret_env.py src/interop/cloud_auth.py \
+   src/interop/obs_oauth_tokens.py "$DIST/mcp/interop/"
 echo '"""packaging shim (deploy/obs/build_zips.sh)"""' > "$DIST/mcp/observability/__init__.py"
 echo '"""packaging shim (deploy/obs/build_zips.sh)"""' > "$DIST/mcp/interop/__init__.py"
 (cd "$DIST/mcp" && zip -qr ../a2alab-obs-mcp.zip . -x '*__pycache__*')

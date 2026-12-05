@@ -35,6 +35,8 @@ class ToolDef:
     description: str
     input_schema: dict
     fn: Callable[[dict], str]
+    annotations: dict | None = None
+    meta: dict | None = None
 
 
 class ToolRegistry:
@@ -88,10 +90,18 @@ def handle_message(
         return _result(req_id, {})
 
     if method == "tools/list":
-        tools = [
-            {"name": t.name, "description": t.description, "inputSchema": t.input_schema}
-            for t in registry.all()
-        ]
+        tools = []
+        for tool in registry.all():
+            definition = {
+                "name": tool.name,
+                "description": tool.description,
+                "inputSchema": tool.input_schema,
+            }
+            if tool.annotations is not None:
+                definition["annotations"] = tool.annotations
+            if tool.meta is not None:
+                definition["_meta"] = tool.meta
+            tools.append(definition)
         return _result(req_id, {"tools": tools})
 
     if method == "tools/call":

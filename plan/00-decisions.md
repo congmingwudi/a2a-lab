@@ -5938,3 +5938,48 @@ four parts, all live on 2026-12-03:
 A researcher run (`agentforce-client → agentforce`, three hops) and an
 orchestrator run (all three legs, AgentCore through the federation) were
 confirmed in Aurora, and those steps are now `traced: true`.
+
+## 2026-12-05 — D131: ChatGPT web reads the obs store over OAuth, on a separate read-only route
+
+**Context.** The obs MCP server (D23) is authed by one static bearer, shared by the
+hosted analyst and the desktop client. ChatGPT web connectors cannot hold a static
+bearer: they need an OAuth 2.1 authorization-code flow. ChatGPT publishes its client
+as a client-ID metadata document (`https://chatgpt.com/oauth/client.json`), with a
+fixed callback (`/connector_platform_oauth_redirect`), and it authenticates at the
+token endpoint with a signed `private_key_jwt` client assertion (keys at its JWKS).
+
+**Decision.** The hosted console acts as a small authorization server
+(`/.well-known/oauth-authorization-server`, `/oauth/obs/authorize`, `/oauth/obs/token`
+in `src/console/obs_oauth.py`). It signs in the lab user with the existing persona
+login (D36), requires S256 PKCE, pins the ChatGPT client id, redirect and JWKS, checks
+the RS256 assertion (audience, expiry and one-use `jti`), and mints 10-minute HS256
+`obs:read` tokens bound to the resource. It also issues rotating, one-use refresh
+tokens. The obs Lambda serves a separate `/web/mcp` route that accepts only those
+tokens, advertises RFC 9728 protected-resource metadata, and exposes only
+`query_obs_store` (with no `save_brief` and no trace-hop writes). The signing key
+`A2ALAB_OBS_OAUTH_SECRET` is new and is never the legacy bearer. It rides the
+console runtime secret and the Lambda env. The legacy bearer route at `/` is unchanged.
+
+**Consequences.** Codes and refresh tokens live in the single console task's memory,
+so a console redeploy makes ChatGPT re-authorize. That is acceptable for a lab at
+desired-count 1, but it must become a store before the console scales out. Any lab
+persona that can sign in can grant read access.
+
+**Amendment (same day): the web route has its own Postgres role.** The first live
+ChatGPT run counted 11 objects in `lab`, not the five the tool documents. The cause
+was `lab_reader`, which reads every lab table (and, through its default privileges,
+every future one), so a third-party client could also read `usage_events`, `lab_state`,
+`fanout_tasks`, `infra_metrics` and the two Zero Copy views. `/web/mcp` now runs its
+SQL as `lab_web_reader`. That role has `SELECT` on exactly `trace_events`,
+`obs_sessions`, `obs_events`, `obs_harvest` and `obs_briefs`. It is read-only by
+default, has a 15s statement timeout, a connection limit of 5, and no default
+privileges, so a new table stays hidden until someone adds it on purpose. Its grants
+are `observability.pg.WEB_READER_GRANTS` (revoke-all, then the allow-list, so a re-run
+converges). `scripts/setup_obs_web_reader.py` creates the role and the secret
+`a2alab/obs/web-reader`, and `scripts/pg_migrate.py` re-applies the grants. The
+Lambda has no fallback: if `A2ALAB_OBS_WEB_PG_SECRET_ARN` is unset, `/web/mcp` returns
+503 rather than quietly reading as `lab_reader`. The grant set is now the data boundary;
+the SELECT/WITH prefix check only fails fast. Verified live: `current_user` is
+`lab_web_reader`, the five tables answer, the other six objects return `permission
+denied`, and `information_schema` shows five tables. The analyst's bearer route still
+reads as `lab_reader`.

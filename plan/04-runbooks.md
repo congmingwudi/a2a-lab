@@ -229,7 +229,11 @@ Provisioned 2026-07-17 in the lab's runtime account (D21), us-east-1:
   `a2alab/obs/writer` (lab_writer), `a2alab/obs/reader` (lab_reader —
   default_transaction_read_only, 15s statement_timeout, and since WS19/D69 a
   `CONNECTION LIMIT 15` cap, all codified in `observability.pg.ROLE_GRANTS` and
-  applied by `scripts/pg_migrate.py` as owner — no longer hand-run). The Data
+  applied by `scripts/pg_migrate.py` as owner — no longer hand-run), and
+  `a2alab/obs/web-reader` (`lab_web_reader`, D131: the ChatGPT `/web/mcp` route's
+  role, `SELECT` on the five documented obs tables only; created/rotated by
+  `scripts/setup_obs_web_reader.py [--rotate]`, grants in
+  `observability.pg.WEB_READER_GRANTS`). The Data
   API secret ARN *is* the role selection; 5432 stays closed to AWS compute —
   the one exception is the Data Cloud connector path below (D69).
 - **Lambdas** (arm64, py3.12, role `a2alab-obs-lambda`):

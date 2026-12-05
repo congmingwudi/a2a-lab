@@ -181,6 +181,7 @@ def build_registry(tools: ObsTools | None = None) -> ToolRegistry:
                 "required": ["sql"],
             },
             fn=tools.query_obs_store,
+            annotations={"readOnlyHint": True, "destructiveHint": False},
         )
     )
     registry.register(
@@ -212,3 +213,47 @@ def build_registry(tools: ObsTools | None = None) -> ToolRegistry:
         )
     )
     return registry
+
+
+WEB_SECRET_ENV = "A2ALAB_OBS_WEB_PG_SECRET_ARN"
+
+
+def web_reader_client() -> PgClient | None:
+    """The /web/mcp route's own Postgres identity, lab_web_reader (D131).
+
+    Deliberately NO fallback to lab_reader: that role reads every lab table,
+    and silently using it when this secret is unset would quietly undo the
+    table allow-list. None means the route answers 503."""
+    cluster, secret = os.environ.get(CLUSTER_ARN_ENV), os.environ.get(WEB_SECRET_ENV)
+    if not (cluster and secret):
+        return None
+    return PgClient(cluster_arn=cluster, secret_arn=secret)
+
+
+def build_readonly_registry(tools: ObsTools | None = None) -> ToolRegistry:
+    """The web OAuth surface offers SQL reads and never advertises save_brief.
+
+    Hosted, `tools` carries the lab_web_reader client, so the five-table
+    allow-list is enforced by Postgres grants, not by parsing the SQL."""
+    full = build_registry(tools or ReadOnlyObsTools())
+    registry = ToolRegistry()
+    query = full.get("query_obs_store")
+    assert query is not None
+    registry.register(
+        ToolDef(
+            name=query.name,
+            description=query.description,
+            input_schema=query.input_schema,
+            fn=query.fn,
+            annotations=query.annotations,
+            meta={"securitySchemes": [{"type": "oauth2", "scopes": ["obs:read"]}]},
+        )
+    )
+    return registry
+
+
+class ReadOnlyObsTools(ObsTools):
+    """No brief writes or writer-backed trace hops on the web reader surface."""
+
+    def _record_hop(self, detail: str, request: Any, response: Any) -> None:
+        pass

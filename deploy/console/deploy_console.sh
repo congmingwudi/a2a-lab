@@ -125,6 +125,9 @@ keys = [
     # all and rejected every login with a correct-looking "wrong user or
     # password".
     "A2ALAB_MASTER_PASSWORD", "A2ALAB_OPERATOR_PASSWORD", "A2ALAB_VIEWER_PASSWORD",
+    # The separate obs OAuth issuer signs short-lived obs:read access tokens.
+    # It must match the key on the obs MCP Lambda, never the task definition.
+    "A2ALAB_OBS_OAUTH_SECRET",
     # WS10 SP1: the MuleSoft Omni Gateway's client-credentials pair. The console
     # validates the gateway's POST /oauth/token against these two via
     # identity.authenticate_client, then mints a role=machine JWT. They are the

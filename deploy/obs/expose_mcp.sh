@@ -37,6 +37,35 @@ ZIP="deploy/obs/dist/a2alab-obs-mcp.zip"
 # and an identifier this repo does not publish.
 FN_ARN="arn:aws:lambda:$AWS_REGION:$AWS_ACCOUNT:function:a2alab-obs-mcp"
 
+set_oauth_config() {
+  : "${A2ALAB_OBS_OAUTH_SECRET:?set the separate obs OAuth signing secret in .env}"
+  : "${A2ALAB_OBS_OAUTH_ISSUER:?set the public console OAuth issuer in .env}"
+  # D131: /web/mcp reads as lab_web_reader (scripts/setup_obs_web_reader.py);
+  # without it the route answers 503 rather than falling back to lab_reader.
+  : "${A2ALAB_OBS_WEB_PG_SECRET_ARN:?run scripts/setup_obs_web_reader.py and set A2ALAB_OBS_WEB_PG_SECRET_ARN in .env}"
+  local resource="https://$API_ID.execute-api.$AWS_REGION.amazonaws.com/web/mcp"
+  local env_file
+  umask 077
+  env_file=$(mktemp)
+  aws lambda get-function-configuration --region "$AWS_REGION" \
+    --function-name a2alab-obs-mcp --query 'Environment.Variables' --output json \
+    | A2ALAB_OBS_OAUTH_RESOURCE="$resource" python3 -c '
+import json, os, sys
+current = json.load(sys.stdin) or {}
+current.update({k: os.environ[k] for k in (
+    "A2ALAB_OBS_OAUTH_SECRET", "A2ALAB_OBS_OAUTH_ISSUER", "A2ALAB_OBS_OAUTH_RESOURCE",
+    "A2ALAB_OBS_WEB_PG_SECRET_ARN",
+)})
+json.dump({"Variables": current}, sys.stdout)
+' > "$env_file"
+  aws lambda update-function-configuration --region "$AWS_REGION" \
+    --function-name a2alab-obs-mcp --environment "file://$env_file" \
+    --query '[FunctionName,LastModified]' --output text
+  rm -f "$env_file"
+  aws lambda wait function-updated --region "$AWS_REGION" --function-name a2alab-obs-mcp
+  echo "OAuth reader resource: $resource"
+}
+
 # ---- code ------------------------------------------------------------------
 if [ "$MODE" = "all" ] || [ "$MODE" = "--code" ]; then
   if [ ! -f "$ZIP" ]; then
@@ -51,6 +80,7 @@ fi
 
 if [ "$MODE" = "--code" ]; then
   API_ID=$(aws apigatewayv2 get-apis --query "Items[?Name=='a2alab-obs-mcp'].ApiId | [0]" --output text)
+  set_oauth_config
   echo "MCP endpoint unchanged: https://$API_ID.execute-api.$AWS_REGION.amazonaws.com"
   exit 0
 fi
@@ -76,6 +106,7 @@ if [ "$API_ID" = "None" ] || [ -z "$API_ID" ]; then
 fi
 
 URL="https://$API_ID.execute-api.$AWS_REGION.amazonaws.com"
+set_oauth_config
 python3 - "$URL" "$API_ID" <<'EOF'
 import json, sys
 from pathlib import Path

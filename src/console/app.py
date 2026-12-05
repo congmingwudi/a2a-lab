@@ -34,6 +34,7 @@ import httpx
 import yaml
 
 from console import reviews
+from console.obs_oauth import install_routes as install_obs_oauth_routes
 from console.insights import by_category, load_insights, to_markdown
 from console.whats_next import load_plans
 from interop import af_channel, delegation
@@ -1514,6 +1515,7 @@ def create_console_app(registry: Registry | None = None):
         clients.clear()
 
     app = FastAPI(title="A2A lab console", lifespan=lifespan)
+    install_obs_oauth_routes(app)
 
     @app.middleware("http")
     async def role_gate(request: Request, call_next):
@@ -5600,6 +5602,11 @@ and console never present a combined dollar total across tools (WS12/D44).
             # a short-lived machine JWT (sub=mulesoft-omni-gateway), never a
             # human session.
             "/oauth/token",
+            # The separate ChatGPT web authorization-code issuer authenticates
+            # the lab viewer itself, then grants only obs:read to /web/mcp.
+            "/.well-known/oauth-authorization-server",
+            "/oauth/obs/authorize",
+            "/oauth/obs/token",
             # WS18: an UNAUTHENTICATED visit must be logged before any sign-in,
             # so the usage beacon cannot sit behind the persona JWT. Write-only,
             # returns 204, stores a PII-free row — exempting it discloses

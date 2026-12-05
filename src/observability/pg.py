@@ -294,6 +294,37 @@ ROLE_GRANTS: list[str] = [
     f"GRANT SELECT, INSERT, UPDATE, DELETE ON {SCHEMA}.infra_metrics TO lab_writer",
 ]
 
+# D131: the ChatGPT web reader's role. `lab_reader` reads EVERY lab table (and,
+# by its default privileges, every future one), which is right for our own
+# analyst and the Data 360 connector but too wide for a third-party chat
+# client: it would expose usage_events, lab_state and fanout_tasks too. So the
+# /web/mcp route runs as its own login role that can SELECT exactly the five
+# tables the query tool documents and nothing else. No default privileges, so a
+# new table stays invisible until it is added here on purpose.
+#
+# Created (with its password and secret a2alab/obs/web-reader) by
+# scripts/setup_obs_web_reader.py; these grants are re-applied there and by
+# scripts/pg_migrate.py so the posture is code, not a hand-run (D46). The
+# REVOKE first makes a re-run converge: a grant removed from this list is
+# actually taken away, not merely no longer given.
+WEB_READER_ROLE = "lab_web_reader"
+WEB_READER_TABLES: tuple[str, ...] = (
+    "trace_events",
+    "obs_sessions",
+    "obs_events",
+    "obs_harvest",
+    "obs_briefs",
+)
+WEB_READER_GRANTS: list[str] = [
+    f"ALTER ROLE {WEB_READER_ROLE} SET default_transaction_read_only = on",
+    f"ALTER ROLE {WEB_READER_ROLE} SET statement_timeout = '15s'",
+    f"ALTER ROLE {WEB_READER_ROLE} CONNECTION LIMIT 5",
+    f"REVOKE ALL ON ALL TABLES IN SCHEMA {SCHEMA} FROM {WEB_READER_ROLE}",
+    f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA {SCHEMA} FROM {WEB_READER_ROLE}",
+    f"GRANT USAGE ON SCHEMA {SCHEMA} TO {WEB_READER_ROLE}",
+    *(f"GRANT SELECT ON {SCHEMA}.{t} TO {WEB_READER_ROLE}" for t in WEB_READER_TABLES),
+]
+
 # Keys used in lab.lab_state. Named here so a typo is an ImportError rather
 # than a silently empty read.
 STATE_EXPIRY = "expiry"
@@ -428,7 +459,6 @@ class PgClient:
         from interop.cloud_auth import AWS_ROLE_VAR, aws_session
 
         if os.environ.get(AWS_ROLE_VAR):
-
             return aws_session(region).client("rds-data")
         if self._rds is None:
             import boto3

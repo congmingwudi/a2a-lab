@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from dotenv import load_dotenv  # noqa: E402
 
 from observability.pg import DDL as OBS_DDL  # noqa: E402
-from observability.pg import ROLE_GRANTS, SCHEMA, PgClient  # noqa: E402
+from observability.pg import ROLE_GRANTS, SCHEMA, WEB_READER_GRANTS, PgClient  # noqa: E402
 
 MASTER_SECRET_ENV = "A2ALAB_PG_MASTER_SECRET_ARN"
 
@@ -63,6 +63,10 @@ def _all_ddl() -> list[str]:
     # idempotent one-statement-per-entry shape as DDL, so it belongs in the same
     # apply loop rather than a second script nobody remembers to run (D46).
     ddl.extend(ROLE_GRANTS)
+    # The web reader's table allow-list (D131). The role itself is created by
+    # scripts/setup_obs_web_reader.py; until it exists these print FAIL and the
+    # rest of the migration is unaffected (each statement is independent).
+    ddl.extend(WEB_READER_GRANTS)
     return ddl
 
 
