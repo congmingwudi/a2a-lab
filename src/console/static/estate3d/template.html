@@ -83,6 +83,9 @@ header>*{pointer-events:auto}
 #tour .row .next{background:#c2410c;border-color:#ff7a45}#tour .row button:disabled{opacity:.35;cursor:default}
 #tour .row .info{margin-right:auto}
 #tour .row .go{background:#0b7a3e;border-color:#34d399}
+#tour .handoffs{display:none;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+#tour .handoffs.open{display:flex}
+#tour .handoffs button{background:#0b7a3e;color:var(--ink);border:1px solid #34d399;border-radius:6px;padding:6px 10px;cursor:pointer;font:600 12px ui-sans-serif}
 #tour .ev{display:inline-block;margin-left:8px;font:700 10px/1 ui-sans-serif;letter-spacing:.06em;padding:3px 7px;border-radius:10px;border:1px solid var(--c);color:var(--c);vertical-align:1px;--c:#94a3b8}
 #tour .ev:empty{display:none}#tour .ev.verified{--c:#4ade80}#tour .ev.unverified{--c:#fbbf24}#tour .ev.waiting{--c:#f87171}#tour .ev.limit{--c:#fb923c}#tour .ev.next{--c:#93c5fd}
 #nogl{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:40;background:var(--bg);font-size:15px;color:var(--ink)}
@@ -114,7 +117,7 @@ header>*{pointer-events:auto}
 </header>
 <div id="legend"></div>
 <aside id="panel"><button class="x" aria-label="Close">×</button><div class="body"></div></aside>
-<div id="tour"><button class="x" aria-label="End tour">×</button><div><span class="n"></span><span class="ev"></span></div><h3></h3><p></p>
+<div id="tour"><button class="x" aria-label="End tour">×</button><div><span class="n"></span><span class="ev"></span></div><h3></h3><p></p><div class="handoffs"></div>
   <div class="row"><button class="info">Details</button><button class="go" style="display:none">Run the experiment ›</button><button class="prev">‹ Back</button><button class="next">Next ›</button></div></div>
 <div id="rkey"></div>
 <div id="tip"></div>

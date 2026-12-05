@@ -34,6 +34,11 @@ function findChrome() {
     await settle();
     for (const [shot, fn, arg] of steps) {
       if (fn) { await page.evaluate(fn, arg); await settle(); }
+      if (shot === 'tour-memory-close') {
+        const labels = await page.locator('#tour .handoffs.open button').allTextContents();
+        const expected = ['1 · Teach Claude', '2 · OpenAI recalls', '3 · Agentforce recalls'];
+        if (JSON.stringify(labels) !== JSON.stringify(expected)) throw new Error(`memory handoffs: ${JSON.stringify(labels)}`);
+      }
       await page.screenshot({ path: path.join(OUT, `${name}-${shot}.png`) }); shots++;
     }
     await page.close();

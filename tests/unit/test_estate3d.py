@@ -167,10 +167,19 @@ def test_every_flow_hands_off_to_something_real():
     assert {fl["id"] for fl in f["FLOWS"]} == FLOW_IDS
     levels = arch_level_ids()
     for fl in f["FLOWS"]:
-        h = fl["handoff"]
-        assert h.get("scenario") in scenarios() or h.get("level") in levels, fl["id"]
+        handoffs = fl.get("handoffs") or [fl["handoff"]]
+        for h in handoffs:
+            assert h.get("scenario") in scenarios() or h.get("level") in levels, fl["id"]
         assert fl["steps"] and all(s["chip"] in CHIPS for s in fl["steps"]), fl["id"]
         assert all(s.get("evidence") for s in fl["steps"]), f"{fl['id']}: a step cites nothing"
+    memory = next(fl for fl in f["FLOWS"] if fl["id"] == "memory")
+    assert [h["scenario"] for h in memory["handoffs"]] == [
+        "customer-memory-claude",
+        "customer-memory-openai",
+        "customer-memory-agentforce",
+    ]
+    assert "same customer" in memory["close"]
+    assert any(s["f"] == "af-memory" for s in memory["steps"])
 
 
 def test_estate_status_never_overclaims():
@@ -194,6 +203,9 @@ def test_audience_strings_carry_no_internals():
     f = facts()
     checked = 0
     for fl in f["FLOWS"]:
+        for audience in [fl.get("close", ""), *(h.get("label", "") for h in fl.get("handoffs", []))]:
+            assert not INTERNAL.findall(audience), f"{fl['id']}: {audience!r}"
+            checked += 1
         for s in fl["steps"]:
             for k in ("t", "x"):
                 assert not INTERNAL.findall(s[k]), f"{fl['id']}: step {k}: {s[k]!r}"

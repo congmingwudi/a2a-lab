@@ -246,6 +246,9 @@ export const LINKS = [
   ['console-run', 'faces-openai', 'rest'],
   ['faces-openai', 'memory', 'memory'],
   ['faces-openai', 'af-agentapi', 'agentapi'],
+  ['af-agentapi', 'af-memory', 'internal'],
+  ['af-memory', 'bridge-in', 'rest'],
+  ['bridge-in', 'memory', 'memory'],
   // OpenAI Agents API pair
   ['console-run', 'oai-agent', 'session'],
   ['oai-agent', 'console-run', 'session', 'required action'],
@@ -359,7 +362,13 @@ export const FLOWS = [
     ],
   },
   {
-    id: 'memory', name: 'Customer memory across agents', handoff: { scenario: 'customer-memory-claude' },
+    id: 'memory', name: 'Customer memory across agents',
+    handoffs: [
+      { scenario: 'customer-memory-claude', label: '1 · Teach Claude' },
+      { scenario: 'customer-memory-openai', label: '2 · OpenAI recalls' },
+      { scenario: 'customer-memory-agentforce', label: '3 · Agentforce recalls' },
+    ],
+    close: 'Use the same customer in all three experiments: teach Claude, then ask OpenAI and Agentforce to recall it.',
     steps: [
       { f: 'faces-claude', chip: 'verified', t: 'Teach Claude', l: [['console-run', 'faces-claude']],
         x: 'Speaking as a demo customer, the visitor tells Claude a lasting preference.',
@@ -373,7 +382,13 @@ export const FLOWS = [
       { f: 'af-research', chip: 'verified', t: 'And it acts on it', l: [['faces-openai', 'af-agentapi'], ['af-agentapi', 'af-research']],
         x: 'OpenAI asks Agentforce to open a follow-up case, and reports the case number back.',
         evidence: 'customer-memory-openai flow step 3; plan/03 ~line 1979' },
-      { f: 'memory', chip: 'verified', t: 'Each customer, separately', l: [['faces-claude', 'memory'], ['faces-openai', 'memory']],
+      { f: 'af-memory', chip: 'verified', t: 'Agentforce recalls it too', l: [['console-run', 'af-agentapi'], ['af-agentapi', 'af-memory']],
+        x: 'The customer memory agent starts its own turn for the same customer. Its memory hook runs before it answers.',
+        evidence: 'customer-memory-agentforce flow steps 1-2; plan/03-results.md WS33 core hosted run' },
+      { f: 'memory', chip: 'verified', t: 'The same shared memory', l: [['af-memory', 'bridge-in'], ['bridge-in', 'memory']],
+        x: 'Agentforce reaches the shared Data 360 memory through an Apex callout and the lab bridge. It recalls the preference without creating or updating a CRM record.',
+        evidence: 'customer-memory-agentforce flow steps 2-3; plan/03-results.md WS33 behavioral smokes' },
+      { f: 'memory', chip: 'verified', t: 'Each customer, separately', l: [['faces-claude', 'memory'], ['faces-openai', 'memory'], ['bridge-in', 'memory']],
         x: 'A second customer\'s memory stays apart. The recorded run proved isolation as well as continuity.',
         evidence: 'plan/03 ~line 1945: isolation + positive continuity' },
     ],
@@ -419,8 +434,9 @@ export const FLOWS = [
     ],
   },
 ];
-// every tour's closing card points at the real thing
-for (const f of FLOWS) f.close = OPEN;
+// Every tour's closing card points at the real thing; a multi-experiment tour
+// can explain the order in which to open its handoffs.
+for (const f of FLOWS) f.close ||= OPEN;
 
 // ---------------------------------------------------------------- the regions view
 export const REGIONS = [

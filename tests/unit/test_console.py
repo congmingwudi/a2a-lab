@@ -1097,8 +1097,8 @@ def test_scenarios_include_nav_groups(tmp_path, monkeypatch):
     client = TestClient(app)
     data = client.get("/api/scenarios").json()
     assert [g["id"] for g in data["groups"]] == [
-        "claude-agentforce",
         "openai-agentforce",
+        "claude-agentforce",
         "adk-agentforce",
         "foundry-agentforce",
         "strands-agentforce",
@@ -1107,7 +1107,7 @@ def test_scenarios_include_nav_groups(tmp_path, monkeypatch):
         "fan-out",
         "agent-memory",
     ]
-    # Every PAIR group reads first — claude/openai/adk/foundry, then
+    # Every PAIR group reads first — openai/claude/adk/foundry, then
     # strands-agentforce (WS5) and langgraph-agentforce (WS4, Heroku) — then
     # cross-cloud (Cross-hyperscalers), fan-out as the first 1:many group, then
     # Agent Memory as a separate continuity category. No upcoming placeholders.
