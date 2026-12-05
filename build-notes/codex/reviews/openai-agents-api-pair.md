@@ -216,3 +216,9 @@ eight hops, zero errors, one tool-result POST; reverse three hops, zero errors.
 CloudWatch scans over the rollout window found no error/exception/failed/
 traceback markers in 96 bridge and 103 console log lines. The live cancel path,
 provider required-action lifetime, and dashboard deep links remain unmeasured.
+
+After the evidence and `WS35: complete` status were committed, the console was
+rebuilt again as task definition `a2alab-console:190`. ECS reached `PRIMARY
+COMPLETED` with 1/1 running tasks. Hosted `/healthz` returned HTTP 200 and
+`/api/project` returned HTTP 200 with WS35 `state=complete`,
+`updated=2026-12-04`, and `completed=2026-12-04`. The local console stayed off.
